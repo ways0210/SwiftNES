@@ -226,13 +226,10 @@ extension NES {
             
             switch register {
             case 0x00: // PPUCTRL
-                // Handle nametable selection changes
-                if (value & 0x03) != (oldValue & 0x03) && cycle >= 1 && cycle <= 256 {
-                    let nameTableBits = UInt16(value & 0x03) << 10
-                    registers.currentVramAddress = (registers.currentVramAddress & 0xF3FF) | nameTableBits
-                }
-                
-                // Changes to sprite size or pattern tables take effect immediately for subsequent sprite evaluations
+                // This used to change `v` directly, but writing to 0x2000 updates
+                // the nametable in `t`, which gets copied to `v`. Old code caused
+                // the change mid scanline which can cause issues.
+                break
             case 0x01: // PPUMASK
                 let enabledBgBefore = (oldValue & 0x08) != 0
                 let enabledBgAfter = (value & 0x08) != 0

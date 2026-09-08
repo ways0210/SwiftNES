@@ -1,4 +1,4 @@
-import SwiftNES
+@testable import SwiftNES
 import Testing
 
 @Suite("CPU Memory Management Tests")

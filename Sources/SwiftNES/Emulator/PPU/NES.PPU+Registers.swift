@@ -155,7 +155,13 @@ extension NES.PPU.Registers {
         lastDataBusValue = value
         
         switch register {
-        case 0x00: ctrl.rawValue = value
+        case 0x00:
+            ctrl.rawValue = value
+            // t: ...GH.. ........ <- d: ......GH
+            // The nametable select lives in the temporary VRAM address, not just in
+            // PPUCTRL. Without this, selecting a nametable through $2000 had no
+            // effect on rendering at all.
+            tempVramAddress = (tempVramAddress & 0xF3FF) | (UInt16(value & 0x03) << 10)
         case 0x01: mask.rawValue = value
         case 0x02:
             // Status register is read-only
