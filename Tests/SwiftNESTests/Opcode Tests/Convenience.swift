@@ -68,7 +68,25 @@ struct CPUTestContext {
     let nes: NES
     let initialPC: UInt16
     var expected: ExpectedState
-    
+
+    /// `clockCycleCount` when this context was built.
+    ///
+    /// `NES.CPU.reset()` seeds the counter with the 7 cycles a real reset takes,
+    /// so the absolute counter is always 7 higher than the cost of the instruction a
+    /// test just ran. Assertions compare `elapsedCycles` against that baseline
+    /// instead.
+    let initialCycles: UInt64
+
+    init(nes: NES, initialPC: UInt16, expected: ExpectedState) {
+        self.nes = nes
+        self.initialPC = initialPC
+        self.expected = expected
+        self.initialCycles = nes.cpu.clockCycleCount
+    }
+
+    /// Cycles consumed since the context was created.
+    var elapsedCycles: UInt64 { cpu.clockCycleCount &- initialCycles }
+
     var cpu: NES.CPU { nes.cpu }
     var mmu: NES.CPU.MMU { cpu.memoryManager }
     

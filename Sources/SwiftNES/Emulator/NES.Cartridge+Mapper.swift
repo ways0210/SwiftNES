@@ -32,7 +32,13 @@ extension NES.Cartridge {
     class Mapper0: Mapper {
         let prgROM: [UInt8]
         let chrROM: [UInt8]
-        let hasCHRRAM = false
+
+        /// Cartridges that ship no CHR ROM supply 8KB of CHR RAM in its place,
+        /// which the PPU both reads and writes. A header with `chrSize == 0`
+        /// used to leave `chrROM` empty, and the first pattern fetch then divided
+        /// by zero which correctly failed blargg's test ROMs.
+        private var chrRAM: [UInt8]
+        let hasCHRRAM: Bool
         
         let prgStart: UInt16 = 0x8000
         let prgEnd: UInt16 = 0xFFFF
@@ -43,6 +49,10 @@ extension NES.Cartridge {
             self.prgROM = programMemory
             self.chrROM = characterMemory
             self.mirroringMode = mirroringMode
+            self.hasCHRRAM = characterMemory.isEmpty
+            self.chrRAM = characterMemory.isEmpty
+                ? [UInt8](repeating: 0, count: 0x2000)
+                : []
         }
         
         func read(from address: UInt16) -> UInt8 {
@@ -51,11 +61,16 @@ extension NES.Cartridge {
                 // PRG ROM - used by the CPU
                 // NES assumes 32KB of PRG ROM, but some cartridges only have 16KB
                 // If there's less than 32KB, the data gets mirrored to fill all 32KB (0x8000-0xBFFF) == (0xC000-0xFFFF)
+                guard !prgROM.isEmpty else { return 0 }
+
                 let normalizedAddress = Int(address - 0x8000)
                 let mirrorAddress = normalizedAddress % prgROM.count
                 return prgROM[mirrorAddress]
             case 0x0000...0x1FFF:
-                // CHR ROM - used by the PPU
+                if hasCHRRAM {
+                    return chrRAM[Int(address)]
+                }
+
                 return chrROM[Int(address) % chrROM.count]
             default:
                 // Addresses outside of the defined ranges are typically not used.
@@ -66,7 +81,11 @@ extension NES.Cartridge {
         }
         
         func write(_ value: UInt8, to address: UInt16) {
-            // Mapper0 doesn't support writing to any RAM
+            // NROM has no banking registers. The only writable memory it can have
+            // is CHR RAM, and only on cartridges that shipped without CHR ROM.
+            guard hasCHRRAM, (0x0000...0x1FFF).contains(address) else { return }
+
+            chrRAM[Int(address)] = value
         }
     }
 }

@@ -76,7 +76,7 @@ class ArithmeticOpcodeTests: OpcodeTestBase {
         
         #expect(contextNoCross.mmu.read(from: 0x0125) == 0xB5, "Memory should remain unchanged")
         #expect(contextWithCross.mmu.read(from: 0x0200) == 0xB5, "Memory should remain unchanged")
-        #expect(contextWithCross.cpu.clockCycleCount == contextNoCross.cpu.clockCycleCount + 1)
+        #expect(contextWithCross.elapsedCycles == contextNoCross.elapsedCycles + 1)
     }
         
     @Test("ADC - absolute,y mode")
@@ -98,7 +98,7 @@ class ArithmeticOpcodeTests: OpcodeTestBase {
         
         #expect(contextNoCross.mmu.read(from: 0x0102) == 0xAA, "Memory should remain unchanged")
         #expect(contextWithCross.mmu.read(from: 0x0200) == 0xAA, "Memory should remain unchanged")
-        #expect(contextWithCross.cpu.clockCycleCount == contextNoCross.cpu.clockCycleCount + 1)
+        #expect(contextWithCross.elapsedCycles == contextNoCross.elapsedCycles + 1)
     }
     
     @Test("ADC - (indirect,x) mode")
@@ -132,7 +132,7 @@ class ArithmeticOpcodeTests: OpcodeTestBase {
         
         #expect(contextNoCross.mmu.read(from: 0x0810) == 0xFA, "Memory should remain unchanged")
         #expect(contextWithCross.mmu.read(from: 0x0810) == 0xFA, "Memory should remain unchanged")
-        #expect(contextWithCross.cpu.clockCycleCount == contextNoCross.cpu.clockCycleCount + 1)
+        #expect(contextWithCross.elapsedCycles == contextNoCross.elapsedCycles + 1)
     }
     
     @Test("ADC - Flag behavior")
@@ -708,7 +708,7 @@ class ArithmeticOpcodeTests: OpcodeTestBase {
         
         #expect(contextNoCross.mmu.read(from: 0x0133) == 0x10, "Memory should remain unchanged")
         #expect(contextWithCross.mmu.read(from: 0x0200) == 0x10, "Memory should remain unchanged")
-        #expect(contextWithCross.cpu.clockCycleCount == contextNoCross.cpu.clockCycleCount + 1)
+        #expect(contextWithCross.elapsedCycles == contextNoCross.elapsedCycles + 1)
     }
     
     @Test("SBC - absolute,y mode")
@@ -730,7 +730,7 @@ class ArithmeticOpcodeTests: OpcodeTestBase {
         
         #expect(contextNoCross.mmu.read(from: 0x1202) == 0xB5, "Memory should remain unchanged")
         #expect(contextWithCross.mmu.read(from: 0x1301) == 0xB5, "Memory should remain unchanged")
-        #expect(contextWithCross.cpu.clockCycleCount == contextNoCross.cpu.clockCycleCount + 1)
+        #expect(contextWithCross.elapsedCycles == contextNoCross.elapsedCycles + 1)
     }
 
     @Test("SBC - (indirect,x) mode")
@@ -764,7 +764,7 @@ class ArithmeticOpcodeTests: OpcodeTestBase {
         
         #expect(contextNoCross.mmu.read(from: 0x0821) == 0x05, "Memory should remain unchanged")
         #expect(contextWithCross.mmu.read(from: 0x0900) == 0x05, "Memory should remain unchanged")
-        #expect(contextWithCross.cpu.clockCycleCount == contextNoCross.cpu.clockCycleCount + 1)
+        #expect(contextWithCross.elapsedCycles == contextNoCross.elapsedCycles + 1)
     }
 
     @Test("SBC - Flag behavior")

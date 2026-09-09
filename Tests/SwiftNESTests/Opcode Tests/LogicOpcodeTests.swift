@@ -71,7 +71,7 @@ class LogicOpcodeTests: OpcodeTestBase {
         
         #expect(contextNoCross.mmu.read(from: 0x1001) == 0b10001000, "Memory should remain unchanged")
         #expect(contextWithCross.mmu.read(from: 0x1100) == 0b10001000, "Memory should remain unchanged")
-        #expect(contextWithCross.cpu.clockCycleCount == contextNoCross.cpu.clockCycleCount + 1)
+        #expect(contextWithCross.elapsedCycles == contextNoCross.elapsedCycles + 1)
     }
     
     @Test("AND - absolute,y mode")
@@ -93,7 +93,7 @@ class LogicOpcodeTests: OpcodeTestBase {
         
         #expect(contextNoCross.mmu.read(from: 0x1122) == 0b11111111, "Memory should remain unchanged")
         #expect(contextWithCross.mmu.read(from: 0x1221) == 0b11111111, "Memory should remain unchanged")
-        #expect(contextWithCross.cpu.clockCycleCount == contextNoCross.cpu.clockCycleCount + 1)
+        #expect(contextWithCross.elapsedCycles == contextNoCross.elapsedCycles + 1)
     }
     
     @Test("AND - (d,x) mode")
@@ -127,7 +127,7 @@ class LogicOpcodeTests: OpcodeTestBase {
         
         #expect(contextNoCross.mmu.read(from: 0x0994) == 0b00011000, "Memory should remain unchanged")
         #expect(contextWithCross.mmu.read(from: 0x0A0C) == 0b00011000, "Memory should remain unchanged")
-        #expect(contextWithCross.cpu.clockCycleCount == contextNoCross.cpu.clockCycleCount + 1)
+        #expect(contextWithCross.elapsedCycles == contextNoCross.elapsedCycles + 1)
     }
     
     @Test("AND - Flag behavior")
@@ -283,7 +283,7 @@ class LogicOpcodeTests: OpcodeTestBase {
         
         #expect(contextNoCross.mmu.read(from: 0x10FF) == 0b10101010, "Memory should remain unchanged")
         #expect(contextWithCross.mmu.read(from: 0x1100) == 0b10101010, "Memory should remain unchanged")
-        #expect(contextWithCross.cpu.clockCycleCount == contextNoCross.cpu.clockCycleCount + 1)
+        #expect(contextWithCross.elapsedCycles == contextNoCross.elapsedCycles + 1)
     }
     
     @Test("CMP - absolute,y mode")
@@ -305,7 +305,7 @@ class LogicOpcodeTests: OpcodeTestBase {
         
         #expect(contextNoCross.mmu.read(from: 0x07ED) == 0b00000000, "Memory should remain unchanged")
         #expect(contextWithCross.mmu.read(from: 0x0800) == 0b00000000, "Memory should remain unchanged")
-        #expect(contextWithCross.cpu.clockCycleCount == contextNoCross.cpu.clockCycleCount + 1)
+        #expect(contextWithCross.elapsedCycles == contextNoCross.elapsedCycles + 1)
     }
     
     @Test("CMP - (d,x) mode")
@@ -340,7 +340,7 @@ class LogicOpcodeTests: OpcodeTestBase {
         
         #expect(contextNoCross.mmu.read(from: 0x0999) == 0b00000001, "Memory should remain unchanged")
         #expect(contextWithCross.mmu.read(from: 0x0A00) == 0b00000001, "Memory should remain unchanged")
-        #expect(contextWithCross.cpu.clockCycleCount == contextNoCross.cpu.clockCycleCount + 1)
+        #expect(contextWithCross.elapsedCycles == contextNoCross.elapsedCycles + 1)
     }
     
     @Test("CMP - Flag behavior")
@@ -589,7 +589,7 @@ class LogicOpcodeTests: OpcodeTestBase {
         
         #expect(contextNoCross.mmu.read(from: 0x0115) == 0b10101010, "Memory should remain unchanged")
         #expect(contextWithCross.mmu.read(from: 0x0200) == 0b10101010, "Memory should remain unchanged")
-        #expect(contextWithCross.cpu.clockCycleCount == contextNoCross.cpu.clockCycleCount + 1)
+        #expect(contextWithCross.elapsedCycles == contextNoCross.elapsedCycles + 1)
     }
 
     @Test("EOR - absolute mode")
@@ -623,7 +623,7 @@ class LogicOpcodeTests: OpcodeTestBase {
         
         #expect(contextNoCross.mmu.read(from: 0x09FF) == 0b10101010, "Memory should remain unchanged")
         #expect(contextWithCross.mmu.read(from: 0xA00) == 0b10101010, "Memory should remain unchanged")
-        #expect(contextWithCross.cpu.clockCycleCount == contextNoCross.cpu.clockCycleCount + 1)
+        #expect(contextWithCross.elapsedCycles == contextNoCross.elapsedCycles + 1)
     }
 
     @Test("EOR - absolute,y mode")
@@ -646,7 +646,7 @@ class LogicOpcodeTests: OpcodeTestBase {
         
         #expect(contextNoCross.mmu.read(from: 0x01FF) == 0b10000000, "Memory should remain unchanged")
         #expect(contextWithCross.mmu.read(from: 0x0200) == 0b10000000, "Memory should remain unchanged")
-        #expect(contextWithCross.cpu.clockCycleCount == contextNoCross.cpu.clockCycleCount + 1)
+        #expect(contextWithCross.elapsedCycles == contextNoCross.elapsedCycles + 1)
     }
     
     @Test("EOR - Flag behavior")
@@ -774,7 +774,7 @@ class LogicOpcodeTests: OpcodeTestBase {
         
         #expect(contextNoCross.mmu.read(from: 0x09F0) == 0b10101010, "Memory should remain unchanged")
         #expect(contextWithCross.mmu.read(from: 0x0A00) == 0b10101010, "Memory should remain unchanged")
-        #expect(contextWithCross.cpu.clockCycleCount == contextNoCross.cpu.clockCycleCount + 1)
+        #expect(contextWithCross.elapsedCycles == contextNoCross.elapsedCycles + 1)
     }
 
     @Test("ORA - absolute,y mode")
@@ -796,7 +796,7 @@ class LogicOpcodeTests: OpcodeTestBase {
         
         #expect(contextNoCross.mmu.read(from: 0x01FF) == 0b10000000, "Memory should remain unchanged")
         #expect(contextWithCross.mmu.read(from: 0x0200) == 0b10000000, "Memory should remain unchanged")
-        #expect(contextWithCross.cpu.clockCycleCount == contextNoCross.cpu.clockCycleCount + 1)
+        #expect(contextWithCross.elapsedCycles == contextNoCross.elapsedCycles + 1)
     }
     
     @Test("ORA - Flag behavior")

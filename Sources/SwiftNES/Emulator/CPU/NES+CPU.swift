@@ -54,11 +54,18 @@ extension NES {
         }
         
         /// Executes the next instruction in the program sequence.
-        /// - Returns: The number of CPU cycles consumed by the instruction execution.
+        /// - Returns: The number of CPU cycles consumed, including any spent on an
+        ///   OAM DMA triggered by this instruction and on an interrupt serviced at
+        ///   the end of it.
         /// - Note: This includes the cycle for fetching the opcode and any additional cycles for addressing modes.
         @discardableResult // discardable for testing convenience
         public func executeNextInstruction() -> UInt16 {
-            var currentClockCycleCount: UInt16 = 0
+            // `performOAMDMA` and the interrupt handlers bill their cycles straight
+            // to `clockCycleCount`, so the only way to report a total that includes
+            // them is to measure the counter across the whole instruction. Returning
+            // just the addressing-mode cycles left the ~513 cycles of a DMA out of
+            // the figure `NES.run` uses to advance the PPU.
+            let startingClockCycleCount = clockCycleCount
             let opcode = getOpcode()
             
             guard let timingForInstruction = Self.instructionTimings[opcode] else {
@@ -117,7 +124,7 @@ extension NES {
                 fatalError("No opcode calling mode was found for opcode 0x\(String(opcode, radix: 16))")
             }
             
-            currentClockCycleCount += timingForInstruction.cycleCount(pageCrossed: pageCrossed, branchOccurred: branchOccurred)
+            clockCycleCount &+= UInt64(timingForInstruction.cycleCount(pageCrossed: pageCrossed, branchOccurred: branchOccurred))
             
             if nmiPending {
                 handleNMI()
@@ -126,9 +133,8 @@ extension NES {
             }
             
             lastInstruction = opcode
-            
-            clockCycleCount &+= UInt64(currentClockCycleCount)
-            return currentClockCycleCount
+
+            return UInt16(clockCycleCount &- startingClockCycleCount)
         }
         
         public func reset() {

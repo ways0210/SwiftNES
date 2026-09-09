@@ -54,7 +54,7 @@ class ShiftRotateOpcodeTests: OpcodeTestBase {
         
         #expect(contextNoCross.mmu.read(from: 0x12F0) == 0b10000000)
         #expect(contextWithCross.mmu.read(from: 0x1300) == 0b10000000)
-        #expect(contextWithCross.cpu.clockCycleCount == contextNoCross.cpu.clockCycleCount) // ASL uses same amount of cycles, even if page boundary is crossed
+        #expect(contextWithCross.elapsedCycles == contextNoCross.elapsedCycles) // ASL uses same amount of cycles, even if page boundary is crossed
     }
     
     @Test("ASL - Flag behavior")
@@ -151,7 +151,7 @@ class ShiftRotateOpcodeTests: OpcodeTestBase {
         
         #expect(contextNoCross.mmu.read(from: 0x0FFF) == 0b01011010)
         #expect(contextWithCross.mmu.read(from: 0x1000) == 0b01011010)
-        #expect(contextWithCross.cpu.clockCycleCount == contextNoCross.cpu.clockCycleCount) // LSR uses same amount of cycles, even if page boundary is crossed
+        #expect(contextWithCross.elapsedCycles == contextNoCross.elapsedCycles) // LSR uses same amount of cycles, even if page boundary is crossed
     }
     
     @Test("LSR - Flag behavior")
@@ -262,7 +262,7 @@ class ShiftRotateOpcodeTests: OpcodeTestBase {
         
         #expect(contextNoCross.mmu.read(from: 0x1301) == 0b00000010)
         #expect(contextWithCross.mmu.read(from: 0x1301) == 0b00000010)
-        #expect(contextWithCross.cpu.clockCycleCount == contextNoCross.cpu.clockCycleCount) // ROL uses same amount of cycles, even if page boundary is crossed
+        #expect(contextWithCross.elapsedCycles == contextNoCross.elapsedCycles) // ROL uses same amount of cycles, even if page boundary is crossed
     }
     
     @Test("ROL - Flag behavior")
@@ -367,7 +367,7 @@ class ShiftRotateOpcodeTests: OpcodeTestBase {
         #expect(contextWithCross.mmu.read(from: 0x0500) == 0b01010101)
         
         // ROR uses same amount of cycles, even if page boundary is crossed
-        #expect(contextWithCross.cpu.clockCycleCount == contextNoCross.cpu.clockCycleCount)
+        #expect(contextWithCross.elapsedCycles == contextNoCross.elapsedCycles)
     }
     
     @Test("ROR - Flag behavior")

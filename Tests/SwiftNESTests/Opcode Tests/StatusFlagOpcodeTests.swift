@@ -41,7 +41,7 @@ class StatusFlagOpcodeTests: OpcodeTestBase {
         #expect(context.cpu.registers.stackPointer == initialSP - 3, "Should push 3 bytes to stack")
         
         // Verify cycles
-        #expect(context.cpu.clockCycleCount == 7, "BRK should take 7 cycles")
+        #expect(context.elapsedCycles == 7, "BRK should take 7 cycles")
     }
 
     @Test("BRK - RTI restoration")

@@ -51,7 +51,7 @@ class StackOpcodeTests: OpcodeTestBase {
         context.cpu.executeNextInstruction()
         
         verifyCPUState(context: context)
-        #expect(context.cpu.clockCycleCount == 4, "PLA should take 4 cycles")
+        #expect(context.elapsedCycles == 4, "PLA should take 4 cycles")
     }
 
     @Test("PLA - Affects flags")

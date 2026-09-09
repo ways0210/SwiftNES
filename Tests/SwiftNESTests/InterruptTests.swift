@@ -53,7 +53,7 @@ class InterruptTests: TestBase {
         
         #expect(context.cpu.registers.stackPointer == initialSP - 3, "Stack pointer should be decremented by 3")
         #expect(context.cpu.registers.status.contains(.interrupt), "Interrupt flag should be set")
-        #expect(context.cpu.clockCycleCount == 4 + 7, "IRQ should add 7 cycles after instruction")
+        #expect(context.elapsedCycles == 4 + 7, "IRQ should add 7 cycles after instruction")
     }
     
     @Test("IRQ with interrupt disable flag")
@@ -75,7 +75,7 @@ class InterruptTests: TestBase {
        #expect(context.cpu.registers.stackPointer == initialSP, "Stack pointer should not change when IRQ is disabled")
        #expect(context.cpu.registers.programCounter == initialPC + 3, "PC should advance normally when IRQ is disabled")
        #expect(context.cpu.registers.status.contains(.interrupt), "Interrupt flag should remain set")
-       #expect(context.cpu.clockCycleCount == 4, "Only instruction cycles should be counted")
+       #expect(context.elapsedCycles == 4, "Only instruction cycles should be counted")
     }
     
     @Test("IRQ timing")
@@ -137,7 +137,7 @@ class InterruptTests: TestBase {
         
         #expect(context.cpu.registers.stackPointer == initialSP - 3, "Stack pointer should be decremented by 3")
         #expect(context.cpu.registers.status.contains(.interrupt), "Interrupt flag should be set")
-        #expect(context.cpu.clockCycleCount == 4 + 7, "NMI should add 7 cycles after instruction")
+        #expect(context.elapsedCycles == 4 + 7, "NMI should add 7 cycles after instruction")
     }
     
     @Test("NMI occurs regardless of interrupt flag")
@@ -163,7 +163,7 @@ class InterruptTests: TestBase {
        #expect(pushedPC == 0x8003, "PC should be pushed despite interrupt flag")
        
        #expect(context.cpu.registers.status.contains(.interrupt), "Interrupt flag should remain set")
-       #expect(context.cpu.clockCycleCount == 4 + 7, "NMI cycles should be added despite interrupt flag")
+       #expect(context.elapsedCycles == 4 + 7, "NMI cycles should be added despite interrupt flag")
     }
     
     @Test("NMI priority over IRQ")
@@ -328,6 +328,6 @@ class InterruptTests: TestBase {
        #expect(context.cpu.registers.programCounter == returnPC, "PC should be restored to value from stack")
        #expect(context.cpu.registers.status == originalStatus, "Status register should be restored from stack")
        #expect(context.cpu.registers.stackPointer == initialSP + 3, "Stack pointer should reflect 3 pulls")
-       #expect(context.cpu.clockCycleCount == 6, "RTI should take 6 cycles")
+       #expect(context.elapsedCycles == 6, "RTI should take 6 cycles")
     }
 }

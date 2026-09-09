@@ -456,14 +456,16 @@ class BranchOpcodeTests: OpcodeTestBase {
         let returnAddr = UInt16(returnAddrHigh) << 8 | UInt16(returnAddrLow)
         #expect(returnAddr == 0x8002, "JSR should push PC-1 to stack")
         
-        // Now execute RTS
+        // Now execute RTS. The context's baseline covers the JSR above too, so
+        // take a fresh mark to measure this instruction on its own.
         context.mmu.write(0x60, to: 0x1234)  // RTS opcode
+        let cyclesBeforeRTS = context.cpu.clockCycleCount
         context.cpu.executeNextInstruction()
         
         // Verify RTS behavior
         #expect(context.cpu.registers.programCounter == 0x8003, "RTS should return to address+1")
         #expect(context.cpu.registers.stackPointer == initialSP, "RTS should restore stack pointer")
-        #expect(context.cpu.clockCycleCount == 6, "RTS should take 6 cycles")
+        #expect(context.cpu.clockCycleCount - cyclesBeforeRTS == 6, "RTS should take 6 cycles")
     }
 
     @Test("JSR/RTS - Stack operations")

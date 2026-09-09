@@ -56,7 +56,12 @@ class CPUInitializationTests {
         mmu.write(0x40, to: 0x8002)
         
         cpu.registers.accumulator = 0x01
-        
+
+        // DMA costs 513 cycles, or 514 when it begins on an odd CPU cycle. Pin the
+        // parity so the expectation is about the DMA rather than about whatever
+        // `reset()` happened to leave in the counter (it seeds 7, which is odd).
+        cpu.clockCycleCount = 0
+
         let cycles = cpu.executeNextInstruction()
         
         // OAM DMA transfer takes 513-514 cycles on top of whatever write operation was performed to trigger the transfer (STA in this case)

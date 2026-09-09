@@ -346,8 +346,8 @@ class OpcodeTestBase: TestBase {
         let initialPC = context.initialPC
         let messageContext = message.isEmpty ? "" : " (\(message))"
         
-        #expect(cpu.clockCycleCount == expected.cycles,
-               "Expected \(expected.cycles) cycles, got \(cpu.clockCycleCount)\(messageContext)",
+        #expect(context.elapsedCycles == UInt64(expected.cycles),
+               "Expected \(expected.cycles) cycles, got \(context.elapsedCycles)\(messageContext)",
                 sourceLocation: callerLocation)
         
         switch expected.pcStatus {
