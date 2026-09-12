@@ -18,10 +18,10 @@ public enum NESRunOption: Sendable {
 }
 
 public class NintendoEntertainmentSystem {
-    public var cpu: CPU
-    public var ppu: PPU
-    public var apu: APU
-    public var input: InputHandler
+    public let cpu: CPU
+    public let ppu: PPU
+    public let apu: APU
+    public let input: InputHandler
     public private(set) var cartridge: Cartridge?
     
     public init(cartridge: Cartridge? = nil) {
@@ -44,13 +44,14 @@ public class NintendoEntertainmentSystem {
         memoryManager.writePPURegister = { [unowned ppu] value, register in
             ppu.write(value, to: register)
         }
+        memoryManager.readController = { [unowned input] player in
+            input.read(from: player)
+        }
+        memoryManager.writeController = { [unowned input] value in
+            input.write(value)
+        }
         
         self.reset()
-        
-        // TODO: - Post init steps:
-        // - Initialize components and load ROM
-        // - Set up memory mapping
-        // - Configure input handling
     }
     
     func run(options: NESRunOption? = nil) throws -> NESRunResult {

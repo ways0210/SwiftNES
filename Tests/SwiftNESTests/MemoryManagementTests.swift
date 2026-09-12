@@ -170,19 +170,35 @@ class MemoryManagementTests {
     
     // MARK: - IO Register Mapping
 
-    @Test("I/O register access")
-    func testIORegisterAccess() {
+    @Test("Controller ports read through $4016 and $4017")
+    func testControllerPortAccess() {
         let nes = NES(cartridge: .init(mapper: NES.Cartridge.MapperTest()))
         let mmu = nes.cpu.memoryManager
+        nes.input.controllers.set(.a, for: .one)
+        nes.input.controllers.set(.b, for: .two)
         
-        // Test controller ports
-        mmu.write(0x42, to: 0x4016) // Controller 1
-        mmu.write(0x43, to: 0x4017) // Controller 2
-
-        withKnownIssue("Controller ports are not wired up; $4016/$4017 reads return 0") {
-            #expect(mmu.read(from: 0x4016) == 0x42)
-            #expect(mmu.read(from: 0x4017) == 0x43)
-        }
+        // Strobe both controllers through $4016
+        mmu.write(0x01, to: 0x4016)
+        mmu.write(0x00, to: 0x4016)
+        
+        #expect(mmu.read(from: 0x4016) == 0x41, "Player one: A held, with open bus")
+        #expect(mmu.read(from: 0x4016) == 0x40, "Player one: B not held")
+        #expect(mmu.read(from: 0x4017) == 0x40, "Player two: A not held")
+        #expect(mmu.read(from: 0x4017) == 0x41, "Player two: B held")
+    }
+    
+    @Test("Writes to $4017 don't strobe the controllers")
+    func testControllerIgnoresFrameCounterWrites() {
+        let nes = NES(cartridge: .init(mapper: NES.Cartridge.MapperTest()))
+        let mmu = nes.cpu.memoryManager
+        nes.input.controllers.set(.a, for: .one)
+        nes.input.controllers.set(.a, for: .two)
+        
+        // $4017 writes belong to the APU frame counter
+        mmu.write(0x01, to: 0x4017)
+        
+        #expect(mmu.read(from: 0x4016) == 0x40, "Player one shouldn't have latched A")
+        #expect(mmu.read(from: 0x4017) == 0x40, "Player two shouldn't have latched A")
     }
     
     // MARK: - Cartridge Mapping
@@ -205,13 +221,11 @@ class MemoryManagementTests {
         let mmu = nes.cpu.memoryManager
         
         // Write at boundaries between APU/IO and cartridge space
-        mmu.write(0x42, to: 0x4017) // Last APU register
+        mmu.write(0x42, to: 0x4017) // APU frame counter
         mmu.write(0x43, to: 0x4020) // First cartridge address
         
-        
-        withKnownIssue("APU/IO registers are not implemented; $4017 reads return 0") {
-            #expect(mmu.read(from: 0x4017) == 0x42, "APU register access should work")
-        }
+        // $4017 reads come from player two's controller, not back from the write
+        #expect(mmu.read(from: 0x4017) == 0x40, "Nothing latched, so only open bus")
 
         #expect(mmu.read(from: 0x4020) == 0x43, "Cartridge access should work")
     }
