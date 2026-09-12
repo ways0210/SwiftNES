@@ -278,4 +278,27 @@ struct ControllerTests {
         #expect(handler.read(from: .one) == 0x40, "Reset register shouldn't report anything held")
         #expect(handler.controllers.buttons(for: .one) == .all)
     }
+
+    // MARK: - Console Reset
+
+    @Test("Console reset clears the latch but keeps held buttons")
+    func testConsoleResetKeepsHeldButtons() {
+        let nes = NES(cartridge: .init(mapper: NES.Cartridge.MapperTest()))
+        let mmu = nes.cpu.memoryManager
+        nes.input.controllers.set([.a, .start], for: .one)
+
+        // Leave strobe high mid-poll, as if reset hit while a game was reading
+        mmu.write(0x01, to: 0x4016)
+
+        nes.reset()
+
+        // With strobe still high this would read A (0x41)
+        #expect(mmu.read(from: 0x4016) == 0x40, "Reset should have dropped strobe and cleared the register")
+
+        mmu.write(0x01, to: 0x4016)
+        mmu.write(0x00, to: 0x4016)
+
+        let bits = (0..<8).map { _ in mmu.read(from: 0x4016) & 1 }
+        #expect(bits == [1, 0, 0, 1, 0, 0, 0, 0], "A and Start should still be held after reset")
+    }
 }

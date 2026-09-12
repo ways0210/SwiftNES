@@ -113,8 +113,10 @@ public class NintendoEntertainmentSystem {
         cpu.reset()
         ppu.reset(cartridge: cartridge)
         apu.reset()
+        input.reset()
         
-        // TODO: - Possibly reset memoryManager & input
+        // Leave MMU alone bc some games apparently check RAM to determine if console was reset or just powered on.
+        // Held buttons should also survive bc on real hardware, pressing reset does not affect whether a button is being held.
     }
     
     public func load(cartridge: Cartridge?) {
