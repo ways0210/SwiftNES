@@ -208,4 +208,74 @@ struct ControllerTests {
         #expect(inputs.buttons(for: .one) == [])
         #expect(inputs.buttons(for: .two) == [])
     }
+
+    // MARK: - Input Handler
+
+    typealias InputHandler = NES.InputHandler
+
+    /// An input handler whose ports have been strobed high then low.
+    func latchedHandler(one: Button = [], two: Button = []) -> InputHandler {
+        let handler = InputHandler()
+        handler.controllers.set(one, for: .one)
+        handler.controllers.set(two, for: .two)
+        handler.write(1)
+        handler.write(0)
+        return handler
+    }
+
+    @Test("Reads carry open bus in the upper bits")
+    func testHandlerOpenBus() {
+        let handler = latchedHandler(one: .a, two: .a)
+
+        #expect(handler.read(from: .one) == 0x41, "A held")
+        #expect(handler.read(from: .one) == 0x40, "B not held")
+        #expect(handler.read(from: .two) == 0x41, "A held")
+        #expect(handler.read(from: .two) == 0x40, "B not held")
+    }
+
+    @Test("One strobe latches both ports")
+    func testHandlerStrobeLatchesBothPorts() {
+        let handler = latchedHandler(one: [.a, .select], two: [.b, .right])
+
+        let playerOne = (0..<8).map { _ in handler.read(from: .one) & 1 }
+        let playerTwo = (0..<8).map { _ in handler.read(from: .two) & 1 }
+
+        #expect(playerOne == [1, 0, 1, 0, 0, 0, 0, 0])
+        #expect(playerTwo == [0, 1, 0, 0, 0, 0, 0, 1])
+    }
+
+    @Test("Reading one port doesn't advance the other")
+    func testHandlerPortsAreIndependent() {
+        let handler = latchedHandler(one: [], two: .a)
+
+        for _ in 0..<8 {
+            _ = handler.read(from: .one)
+        }
+
+        #expect(handler.read(from: .two) & 1 == 1, "Player two should still be on A")
+    }
+
+    @Test("Only bit 0 of a write drives the strobe")
+    func testHandlerWriteUsesBitZero() {
+        let handler = InputHandler()
+        handler.controllers.set(.a, for: .one)
+
+        handler.write(0xFF)
+        handler.write(0xFE)
+        handler.controllers.set([], for: .one)
+
+        #expect(handler.read(from: .one) & 1 == 1, "0xFE should have dropped strobe and latched A")
+        #expect(handler.read(from: .one) & 1 == 0, "Register should be shifting, not reloading")
+    }
+
+    @Test("Reset clears the latch but keeps held buttons")
+    func testHandlerReset() {
+        let handler = latchedHandler(one: .all)
+        handler.write(1) // Leave strobe high
+
+        handler.reset()
+
+        #expect(handler.read(from: .one) == 0x40, "Reset register shouldn't report anything held")
+        #expect(handler.controllers.buttons(for: .one) == .all)
+    }
 }
