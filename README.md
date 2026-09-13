@@ -11,16 +11,16 @@ A Nintendo Entertainment System (NES) emulator core written in Swift. This packa
   - Cycle-accurate timing
   - Memory management unit (MMU)
   - Full test suite
+- Picture Processing Unit (PPU) with:
+  - Core rendering pipeline
+  - Background and sprite rendering
+  - Palette management
+- Standard controller input for both players
 - Initial cartridge support with Mapper 0
 
 ### Under Development
 
 The emulator is still in development, and several key components are not yet implemented:
-
-- [ ] Picture Processing Unit (PPU)
-  - [ ] Core rendering pipeline
-  - [ ] Background and sprite rendering
-  - [ ] Palette management
 
 - [ ] Audio Processing Unit (APU)
   - [ ] Waveform generation
@@ -53,7 +53,7 @@ The original NES runs at 60.1 FPS, but this emulator will target 60 FPS to match
 ### Other Timing Considerations
 
 - Audio timing: The APU will be updated in chunks rather than continuously
-- Input polling: Controller input will be sampled at instruction boundaries rather than individual cycles
+- Input polling: Controller input is sampled when the CPU reads $4016/$4017, at instruction granularity rather than on the exact cycle
 - DMA transfers: These will appear to happen instantly from the CPU's perspective rather than taking the correct number of cycles, though the cycle count will still be appropriately added to the timing
 
 ## Installation
@@ -106,11 +106,28 @@ import SwiftNES
 let romData = // ... load your ROM data ...
 let cartridge = try NES.Cartridge(data: romData)
 
-// Initialize the emulator
-let nes = NES(cartridge: cartridge)
+// Run the emulator on its own thread and receive frames as they complete
+let runner = NESRunner(cartridge: cartridge)
 
-// Run the emulator
-try nes.run()
+for try await output in try await runner.start() {
+    switch output {
+    case let .frame(frame):
+        // Draw `frame.toARGB()`
+    case let .finish(result):
+        // Emulation stopped
+    }
+}
+```
+
+### Controller input
+
+`NESRunner.controllers` holds the buttons each player is pressing. It's safe to update from any thread, including while emulation is running, and doesn't need an `await`:
+
+```swift
+runner.controllers.press(.a, for: .one)
+runner.controllers.release(.a, for: .one)
+runner.controllers.set([.up, .b], for: .two)
+runner.controllers.releaseAll()
 ```
 
 ## Project Structure
