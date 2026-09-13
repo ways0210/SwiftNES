@@ -301,4 +301,114 @@ struct ControllerTests {
         let bits = (0..<8).map { _ in mmu.read(from: 0x4016) & 1 }
         #expect(bits == [1, 0, 0, 1, 0, 0, 0, 0], "A and Start should still be held after reset")
     }
+
+    // MARK: - CPU Integration
+
+    /// Loads `program` at $8000, holds the given buttons, and runs until the
+    /// program reaches its closing `JMP` (the only one in each program here).
+    func runPolling(_ program: [UInt8], one: Button = [], two: Button = []) throws -> NES {
+        let nes = NES(cartridge: .init(mapper: NES.Cartridge.MapperTest()))
+        let mmu = nes.cpu.memoryManager
+
+        for (offset, byte) in program.enumerated() {
+            mmu.write(byte, to: 0x8000 + UInt16(offset))
+        }
+
+        nes.cpu.registers.programCounter = 0x8000
+        nes.input.controllers.set(one, for: .one)
+        nes.input.controllers.set(two, for: .two)
+
+        let result = try nes.run(options: .specificInstruction([0x4C]))
+        guard case .instructionOccurred(0x4C) = result else {
+            Issue.record("Program stopped for an unexpected reason: \(result)")
+            return nes
+        }
+
+        return nes
+    }
+
+    /// Strobes, then reads each port eight times, storing bit 0 of player
+    /// one's reads to $00-$07 and player two's to $08-$0F.
+    static let pollIntoRAM: [UInt8] = [
+        0xA9, 0x01,       // $8000  LDA #$01
+        0x8D, 0x16, 0x40, // $8002  STA $4016   ; strobe high
+        0xA9, 0x00,       // $8005  LDA #$00
+        0x8D, 0x16, 0x40, // $8007  STA $4016   ; strobe low, latch
+        0xA2, 0x00,       // $800A  LDX #$00
+        0xAD, 0x16, 0x40, // $800C  LDA $4016   ; loop
+        0x29, 0x01,       // $800F  AND #$01
+        0x95, 0x00,       // $8011  STA $00,X
+        0xAD, 0x17, 0x40, // $8013  LDA $4017
+        0x29, 0x01,       // $8016  AND #$01
+        0x95, 0x08,       // $8018  STA $08,X
+        0xE8,             // $801A  INX
+        0xE0, 0x08,       // $801B  CPX #$08
+        0xD0, 0xED,       // $801D  BNE $800C
+        0x4C, 0x1F, 0x80  // $801F  JMP $801F
+    ]
+
+    @Test("A program polling $4016 and $4017 reads each player's buttons")
+    func testCPUPollsBothPorts() throws {
+        let nes = try runPolling(Self.pollIntoRAM, one: [.a, .start, .left], two: [.b, .up, .right])
+        let ram = nes.cpu.memoryManager
+
+        let playerOne = (0x00..<0x08).map { ram.read(from: $0) }
+        let playerTwo = (0x08..<0x10).map { ram.read(from: $0) }
+
+        #expect(playerOne == [1, 0, 0, 1, 0, 0, 1, 0])
+        #expect(playerTwo == [0, 1, 0, 0, 1, 0, 0, 1])
+    }
+
+    /// The read loop from the nesdev wiki's controller reading example, which
+    /// many games use. A 1 is seeded into the result byte first, and when it
+    /// has been rotated out into carry all eight buttons have been read. It
+    /// leaves A in bit 7 and Right in bit 0 — the reverse of `Button`.
+    static let ringCounterPoll: [UInt8] = [
+        0xA9, 0x01,       // $8000  LDA #$01
+        0x8D, 0x16, 0x40, // $8002  STA $4016   ; strobe high
+        0x85, 0x00,       // $8005  STA $00     ; seed the ring counter
+        0x4A,             // $8007  LSR A       ; A = 0
+        0x8D, 0x16, 0x40, // $8008  STA $4016   ; strobe low, latch
+        0xAD, 0x16, 0x40, // $800B  LDA $4016   ; loop
+        0x4A,             // $800E  LSR A       ; button into carry
+        0x26, 0x00,       // $800F  ROL $00     ; carry into result
+        0x90, 0xF8,       // $8011  BCC $800B   ; until the seed falls out
+        0x4C, 0x13, 0x80  // $8013  JMP $8013
+    ]
+
+    @Test("The standard ring counter read loop builds the expected byte")
+    func testCPURingCounterPoll() throws {
+        let nes = try runPolling(Self.ringCounterPoll, one: [.a, .start, .left])
+
+        #expect(nes.cpu.memoryManager.read(from: 0x00) == 0b1001_0010)
+    }
+
+    // MARK: - Frontend Access
+
+    @Test("An injected Inputs drives the emulator's controller ports")
+    func testNESUsesInjectedInputs() {
+        let inputs = Inputs()
+        let nes = NES(cartridge: .init(mapper: NES.Cartridge.MapperTest()), controllers: inputs)
+        let mmu = nes.cpu.memoryManager
+
+        #expect(nes.input.controllers === inputs)
+
+        inputs.press(.a, for: .one)
+        mmu.write(0x01, to: 0x4016)
+        mmu.write(0x00, to: 0x4016)
+
+        #expect(mmu.read(from: 0x4016) == 0x41)
+    }
+
+    /// Deliberately synchronous: if `controllers` weren't `nonisolated`, reaching
+    /// it from outside the actor would need an `await` and this wouldn't compile.
+    @Test("Runner controllers are reachable without awaiting the actor")
+    func testRunnerControllersAreNonisolated() {
+        let runner = NESRunner()
+
+        runner.controllers.press([.a, .right], for: .one)
+        runner.controllers.release(.a, for: .one)
+
+        #expect(runner.controllers.buttons(for: .one) == .right)
+    }
 }

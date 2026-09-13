@@ -11,15 +11,30 @@ import Foundation
 /// documented: there is no way to obtain the running `NES`, so there is no way
 /// to race it. Anything the client legitimately needs while a session is live
 /// (input, pause, save state) has to be added here as an explicit, synchronized
-/// method — which is the point. The actor serializes the session's own
+/// member — which is the point. The actor serializes the session's own
 /// bookkeeping; it deliberately does *not* run the emulation loop, so it never
 /// blocks a cooperative thread.
+///
+/// Input is the first of those members: `controllers`.
 public actor NESRunner {
     private let emulator: NES
     private var isRunning = false
 
+    /// The buttons held on each controller, read by the running emulator.
+    ///
+    /// This is shared with the emulator but guarded by its own lock rather than
+    /// by this actor, so it's `nonisolated`: callers update it synchronously,
+    /// from any thread, without an `await`. That matters for ordering — going
+    /// through the actor would mean one `Task` per event, and separate tasks
+    /// aren't guaranteed to arrive in the order they were created, so a quick
+    /// tap could deliver its release before its press.
+    public nonisolated let controllers: NES.Controller.Inputs
+
     public init(cartridge: NES.Cartridge? = nil) {
-        self.emulator = NES(cartridge: cartridge)
+        let controllers = NES.Controller.Inputs()
+
+        self.controllers = controllers
+        self.emulator = NES(cartridge: cartridge, controllers: controllers)
     }
 
     /// Swaps in a cartridge and resets the machine.

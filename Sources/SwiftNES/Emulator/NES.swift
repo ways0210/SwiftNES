@@ -24,7 +24,11 @@ public class NintendoEntertainmentSystem {
     public let input: InputHandler
     public private(set) var cartridge: Cartridge?
     
-    public init(cartridge: Cartridge? = nil) {
+    /// - Parameters:
+    ///   - cartridge: The cartridge to boot with, if any.
+    ///   - controllers: The live button state the controller ports read from.
+    ///     Pass one in to keep a reference that's safe to update from other threads.
+    public init(cartridge: Cartridge? = nil, controllers: Controller.Inputs = .init()) {
         self.cartridge = cartridge
         let memoryManager = CPU.MMU(cartridge: cartridge)
         
@@ -33,7 +37,7 @@ public class NintendoEntertainmentSystem {
             cpu.triggerNMI()
         })
         self.apu = APU()
-        self.input = InputHandler()
+        self.input = InputHandler(controllers: controllers)
         
         memoryManager.handleOAMDMA = { [unowned cpu] page in
             cpu.performOAMDMA(page: page)
