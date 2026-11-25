@@ -60,11 +60,11 @@ The original NES runs at 60.1 FPS, but this emulator will target 60 FPS to match
 
 ### Requirements
 
-- iOS 14.0+
-- macOS 11.0+
-- watchOS 7.0+
-- visionOS 1.0+
-- tvOS 14.0+
+- iOS 18.0+
+- macOS 15.0+
+- watchOS 11.0+
+- visionOS 2.0+
+- tvOS 18.0+
 - Swift 6.0+
 
 ### Swift Package Manager
@@ -74,39 +74,62 @@ The original NES runs at 60.1 FPS, but this emulator will target 60 FPS to match
 1. In Xcode, open your project and navigate to File → Swift Packages → Add Package Dependency...
 2. Paste the repository URL (https://github.com/mazjap/SwiftNES.git) and click Next.
 3. For Rules, select Version (Up to Next Major) and click Next.
-4. Click Finish.
+4. Select `SwiftNES` (core emulator) and optionally `SwiftNESRunner` (async runner for hosted platforms), then click Finish.
 
 [More information](https://developer.apple.com/documentation/xcode/adding-package-dependencies-to-your-app)
 
 #### Add to your package
 
-Add SwiftNES Core as a dependency in your Package.swift file:
+Add SwiftNES as a dependency in your Package.swift file:
 ```swift
 dependencies: [
     .package(url: "https://github.com/mazjap/SwiftNES.git", branch: "main")
 ]
 ```
 
-Then add it to your target dependencies:
+Then add the products you need to your target dependencies:
 ```swift
 targets: [
     .target(
         name: "YourTarget",
-        dependencies: ["SwiftNES"]
+        dependencies: [
+            .product(name: "SwiftNES", package: "SwiftNES"),
+            // Optional: async Task + ContinuousClock runner for hosted platforms
+            .product(name: "SwiftNESRunner", package: "SwiftNES")
+        ]
     )
 ]
 ```
 
 ## Basic Usage
 
+### Synchronous Core (`SwiftNES`)
+
+`SwiftNES` has zero external dependencies (no Foundation, no OSLog, no threads, no concurrency) so it can be driven directly from `requestAnimationFrame` in WebAssembly, a microcontroller main loop, or deterministic tests:
+
 ```swift
 import SwiftNES
 
-// Load a ROM
-let romData = // ... load your ROM data ...
-let cartridge = try NES.Cartridge(data: romData)
+let romBytes: [UInt8] = // ... load your ROM bytes ...
+let cartridge = try NES.Cartridge(bytes: romBytes)
+let nes = NES(cartridge: cartridge)
 
-// Run the emulator on its own thread and receive frames as they complete
+// Feed deterministic inputs and advance one frame at a time
+nes.setInputs(playerOne: [.a, .right])
+let frame = try nes.stepFrame()
+// Draw `frame.toARGB()`
+```
+
+### Hosted Async Runner (`SwiftNESRunner`)
+
+For Apple, Linux, or Windows hosts, `SwiftNESRunner` drives `NES.stepFrame()` in a `Task` paced by `ContinuousClock` and bridges cross-thread inputs through a lock-free `Atomic<UInt16>`:
+
+```swift
+import SwiftNES
+import SwiftNESRunner
+
+let romBytes: [UInt8] = // ... load your ROM bytes ...
+let cartridge = try NES.Cartridge(bytes: romBytes)
 let runner = NESRunner(cartridge: cartridge)
 
 for try await output in try await runner.start() {
@@ -130,14 +153,25 @@ runner.controllers.set([.up, .b], for: .two)
 runner.controllers.releaseAll()
 ```
 
+### Logging
+
+`NESLogger` is a static, Foundation-free logger with `@autoclosure` messages. It defaults to `print` (at `.info` and above) in `DEBUG` builds and a `nil` no-op in release builds. Frontends can route logs to `OSLog`, `console.log`, etc.:
+
+```swift
+NESLogger.handler = { level, message in
+    // Forward to OSLog, console.log, etc.
+}
+```
+
 ## Project Structure
 
-- Sources/SwiftNES/
+- Sources/SwiftNES/ — Pure synchronous emulator core
   - Emulator/
-    - CPU/ - 6502 CPU implementation
-    - PPU/ - Graphics processing
+    - CPU/ — 6502 CPU implementation
+    - PPU/ — Graphics processing
   - Helpers/
   - Managers/
+- Sources/SwiftNESRunner/ — Async `Task` + `ContinuousClock` runner and `Atomic` input bridge
 
 ## Contributing
 

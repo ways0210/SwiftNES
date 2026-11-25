@@ -4,7 +4,7 @@ extension NES.CPU {
     /// Loads the interrupt vector from 0xFFFE/F into the program counter.
     /// Sets the break flag status to 1 (only on the status pushed to the stack).
     func brk() {
-        emuLogger.debug("brk")
+        NESLogger.debug("brk")
         
         // PC + 2 is pushed (BRK is treated as a 2-byte instruction even though second byte is ignored)
         registers.programCounter &+= 1
@@ -27,7 +27,7 @@ extension NES.CPU {
     /// Performs a bitwise OR operation, bit by bit, on the accumulator with the value fetched using the specified addressing mode.
     /// - Parameter value: The value fetched using the specified addressing mode to be ORed with the accumulator
     func ora(value: UInt8) {
-        emuLogger.debug("ora")
+        NESLogger.debug("ora")
         registers.accumulator |= value
         updateZeroNegativeFlags()
     }
@@ -36,7 +36,7 @@ extension NES.CPU {
     /// An illegal opcode that indefinitely traps the CPU in an undefined state, typically referred to as T1 phase, with 0xFF on the data bus.
     /// This operation is not used by any NES program and is implemented here as a `fatalError` to indicate an unreachable state.
     func stp() {
-        emuLogger.debug("stp")
+        NESLogger.debug("stp")
         /*big*/ if true {
             fatalError("Illegal opcode 'stp/kil/jam' encountered. This is an unreachable state and indicates a severe error in the emulator.")
         }
@@ -46,7 +46,7 @@ extension NES.CPU {
     /// Shifts all bits in the value one place to the left and then ORs the accumulator with the result.
     /// - Parameter value: The value to perform the SLO operation on
     func slo(value: inout UInt8) {
-        emuLogger.debug("slo")
+        NESLogger.debug("slo")
         
         asl(value: &value)
         ora(value: value)
@@ -54,7 +54,7 @@ extension NES.CPU {
     
     /// No Operation:
     func nop() {
-        emuLogger.debug("nop")
+        NESLogger.debug("nop")
         
         // TODO: - Urgent: Do nothing
     }
@@ -62,7 +62,7 @@ extension NES.CPU {
     /// Arithmetic Shift Left:
     /// Shifts the value left 1 bit and updates carry, zero, and negative flags.
     func asl(value: inout UInt8) {
-        emuLogger.debug("asl")
+        NESLogger.debug("asl")
         
         // Check for carry before performing shift
         registers.status.setFlag(.carry, to: value & .mostSignificantBit != 0)
@@ -84,7 +84,7 @@ extension NES.CPU {
     /// Accumulator Shift Left:
     /// Shifts the accumulator left 1 bit and updates carry, zero, and negative flags.
     func aslA() {
-        emuLogger.debug("asl")
+        NESLogger.debug("asl")
         
         // Check for carry before performing shift
         registers.status.setFlag(.carry, to: registers.accumulator & .mostSignificantBit != 0)
@@ -98,7 +98,7 @@ extension NES.CPU {
     /// Pushes the current status register (processor status) onto the stack with the break flag and bit 5 set to 1.
     /// Updates the stack pointer.
     func php() {
-        emuLogger.debug("php")
+        NESLogger.debug("php")
         
         // Bit 5 is overridden in this context
         push(registers.status.rawValue | Registers.Status.break.rawValue)
@@ -108,7 +108,7 @@ extension NES.CPU {
     /// Performs a bitwise AND between the accumulator and the specified value, and then sets the carry flag to the same value as bit 7 of the result.
     /// - Parameter value: The value to perform the AND operation with the accumulator.
     func anc(value: UInt8) {
-        emuLogger.debug("anc")
+        NESLogger.debug("anc")
         
         and(value: value)
         
@@ -119,7 +119,7 @@ extension NES.CPU {
     /// If the negative flag is clear then add the relative displacement to the program counter to cause a branch to a new location.
     /// - Returns: A tuple containing whether a branch occurred and whether a page boundary was crossed
     func bpl(value: UInt8) -> (didBranch: Bool, didCrossPageBoundary: Bool) {
-        emuLogger.debug("bpl")
+        NESLogger.debug("bpl")
         
         if !registers.status.readFlag(.negative) {
             let offset = Int16(Int8(bitPattern: value))
@@ -138,7 +138,7 @@ extension NES.CPU {
     
     /// Clear Carry Flag:
     func clc() {
-        emuLogger.debug("clc")
+        NESLogger.debug("clc")
         
         registers.status.setFlag(.carry, to: false)
     }
@@ -146,7 +146,7 @@ extension NES.CPU {
     /// Jump to Subroutine:
     /// Pushes the address of the return point on to the stack and then sets the program counter to the target memory address.
     func jsr(value: UInt16) {
-        emuLogger.debug("jsr")
+        NESLogger.debug("jsr")
         
         let returnValue = registers.programCounter &- 1
         
@@ -163,7 +163,7 @@ extension NES.CPU {
         registers.accumulator &= value
         updateZeroNegativeFlags()
         
-        emuLogger.debug("and")
+        NESLogger.debug("and")
     }
     
     /// Rotate Left + And:
@@ -178,7 +178,7 @@ extension NES.CPU {
     /// The zero-flag is set according to the result of the operand AND the accumulator (set, if the result is zero, unset otherwise).
     /// This allows a quick check of a few bits at once without affecting any of the registers, other than the status register (SR).
     func bit(value: UInt8) {
-        emuLogger.debug("bit")
+        NESLogger.debug("bit")
 
         registers.status.setFlag(.negative, to: (value & 0b10000000) != 0)
         registers.status.setFlag(.overflow, to: (value & 0b01000000) != 0)
@@ -189,7 +189,7 @@ extension NES.CPU {
     /// Shifts all bits in the value one place to the left.
     /// Carry flag becomes bit 0 while the old bit 7 becomes the new carry flag.
     func rol(value: inout UInt8) {
-        emuLogger.debug("rol")
+        NESLogger.debug("rol")
         
         let newCarry = (value & .mostSignificantBit) != 0
         value <<= 1
@@ -203,7 +203,7 @@ extension NES.CPU {
     /// Shifts all bits in the accumulator one place to the left.
     /// Carry flag becomes bit 0 while the old bit 7 becomes the new carry flag.
     func rolA() {
-        emuLogger.debug("rol")
+        NESLogger.debug("rol")
         
         let newCarry = (registers.accumulator & .mostSignificantBit) != 0
         registers.accumulator <<= 1
@@ -216,7 +216,7 @@ extension NES.CPU {
     /// Pull Processor Status:
     /// Pulls an 8 bit value from the stack and into the processor status register (SR).
     func plp() {
-        emuLogger.debug("plp")
+        NESLogger.debug("plp")
         
         registers.status.rawValue = pop() & ~Registers.Status.break.rawValue
     }
@@ -225,7 +225,7 @@ extension NES.CPU {
     /// If the negative flag is set then add the relative displacement to the program counter to cause a branch to a new location.
     /// - Returns: A tuple containing whether a branch occurred and whether a page boundary was crossed
     func bmi(value: UInt8) -> (didBranch: Bool, didCrossPageBoundary: Bool) {
-        emuLogger.debug("bmi")
+        NESLogger.debug("bmi")
         
         if registers.status.readFlag(.negative) {
             let offset = Int16(Int8(bitPattern: value))
@@ -244,7 +244,7 @@ extension NES.CPU {
     
     /// Set Carry Flag:
     func sec() {
-        emuLogger.debug("sec")
+        NESLogger.debug("sec")
         
         registers.status.setFlag(.carry, to: true)
     }
@@ -252,7 +252,7 @@ extension NES.CPU {
     /// Return from Interrupt:
     /// Pulls the processor status register and the program counter from the stack.
     func rti() {
-        emuLogger.debug("rti")
+        NESLogger.debug("rti")
         
         let status = pop()
         registers.status.rawValue = status & ~Registers.Status.break.rawValue
@@ -267,7 +267,7 @@ extension NES.CPU {
     /// An exclusive OR is performed, bit by bit, on the accumulator register using the provided value.
     /// The result is stored back into the accumulator.
     func eor(value: UInt8) {
-        emuLogger.debug("eor")
+        NESLogger.debug("eor")
         
         registers.accumulator ^= value
         
@@ -278,7 +278,7 @@ extension NES.CPU {
     /// An "Illegal" Opcode.
     /// Shifts all bits in the value one place to the right, then XORs the result with the accumulator.
     func sre(value: inout UInt8) {
-        emuLogger.debug("sre")
+        NESLogger.debug("sre")
         
         lsr(value: &value)
         eor(value: value)
@@ -287,7 +287,7 @@ extension NES.CPU {
     /// Logical Shift Right:
     /// Shifts all bits in the value one place to the right, storing the old bit 0 in the carry flag.
     func lsr(value: inout UInt8) {
-        emuLogger.debug("lsr")
+        NESLogger.debug("lsr")
         
         let newCarry = (value & 1) != 0
         
@@ -300,7 +300,7 @@ extension NES.CPU {
     /// Logical Shift Right:
     /// Shifts all accumulator bits in the value one place to the right, storing the old bit 0 in the carry flag.
     func lsrA() {
-        emuLogger.debug("lsr")
+        NESLogger.debug("lsr")
         
         let newCarry = (registers.accumulator & 1) != 0
         
@@ -313,7 +313,7 @@ extension NES.CPU {
     /// Push Accumulator:
     /// Pushes the contents of the accumulator on to the stack.
     func pha() {
-        emuLogger.debug("pha")
+        NESLogger.debug("pha")
         
         push(registers.accumulator)
     }
@@ -321,7 +321,7 @@ extension NES.CPU {
     /// AND + Logical Shift Right:
     /// An "Illegal" Opcode.
     func alr(value: UInt8) {
-        emuLogger.debug("alr")
+        NESLogger.debug("alr")
         
         and(value: value)
         
@@ -337,7 +337,7 @@ extension NES.CPU {
     /// Jump:
     /// The program counter is set to the address specified by the operand.
     func jmp(value: UInt16) {
-        emuLogger.debug("jmp")
+        NESLogger.debug("jmp")
         
         registers.programCounter = value
     }
@@ -346,7 +346,7 @@ extension NES.CPU {
     /// If the negative flag is clear then add the relative displacement to the program counter to cause a branch to a new location.
     /// - Returns: A tuple containing whether a branch occurred and whether a page boundary was crossed
     func bvc(value: UInt8) -> (didBranch: Bool, didCrossPageBoundary: Bool) {
-        emuLogger.debug("bvc")
+        NESLogger.debug("bvc")
         
         if !registers.status.readFlag(.overflow) {
             let offset = Int16(Int8(bitPattern: value))
@@ -366,7 +366,7 @@ extension NES.CPU {
     /// Clear Interrupt Flag:
     /// Clears the interrupt disable flag in the processor status register, allowing the CPU to respond to interrupts.
     func cli() {
-        emuLogger.debug("cli")
+        NESLogger.debug("cli")
         
         registers.status.setFlag(.interrupt, to: false)
     }
@@ -374,7 +374,7 @@ extension NES.CPU {
     /// Return from Subroutine:
     /// Restores the program counter (PC) to the address on the stack, then increments the PC to the address following the original subroutine call.
     func rts() {
-        emuLogger.debug("rts")
+        NESLogger.debug("rts")
         
         let low = UInt16(pop())
         let high = UInt16(pop()) << 8
@@ -389,7 +389,7 @@ extension NES.CPU {
     /// - Parameters:
     ///   - value: The byte to add to the accumulator.
     func adc(value: UInt8) {
-        emuLogger.debug("adc")
+        NESLogger.debug("adc")
         
         let carry: UInt16 = registers.status.readFlag(.carry) ? 1 : 0
         let sum = UInt16(registers.accumulator) + UInt16(value) + carry
@@ -406,7 +406,7 @@ extension NES.CPU {
     /// ROR + ADC:
     /// An "Illegal" Opcode.
     func rra(value: inout UInt8) {
-        emuLogger.debug("rra")
+        NESLogger.debug("rra")
         
         ror(value: &value)
         adc(value: value)
@@ -416,7 +416,7 @@ extension NES.CPU {
     /// Shifts all bits in the value one place to the right.
     /// Carry flag becomes bit 7 while the old bit 0 becomes the new carry flag.
     func ror(value: inout UInt8) {
-        emuLogger.debug("ror")
+        NESLogger.debug("ror")
         
         let newCarry = (value & 0x1) != 0
         value >>= 1
@@ -430,7 +430,7 @@ extension NES.CPU {
     /// Shifts all bits in the accumulator one place to the right.
     /// Carry flag becomes bit 7 while the old bit 0 becomes the new carry flag.
     func rorA() {
-        emuLogger.debug("ror")
+        NESLogger.debug("ror")
         
         let newCarry = (registers.accumulator & 0x1) != 0
         registers.accumulator >>= 1
@@ -443,7 +443,7 @@ extension NES.CPU {
     /// Pull Accumulator:
     /// Pulls an 8 bit value from the stack and into the accumulator.
     func pla() {
-        emuLogger.debug("pla")
+        NESLogger.debug("pla")
         
         let value = pop()
         
@@ -458,7 +458,7 @@ extension NES.CPU {
     ///   - Carry = bit 6 of the rotated result
     ///   - Overflow = bit 6 XOR bit 5 of the rotated result
     func arr(value: UInt8) {
-        emuLogger.debug("arr")
+        NESLogger.debug("arr")
         
         let andResult = registers.accumulator & value
         let oldCarry: UInt8 = registers.status.readFlag(.carry) ? 1 : 0
@@ -478,7 +478,7 @@ extension NES.CPU {
     /// If the overflow flag is set then add the relative displacement to the program counter to cause a branch to a new location.
     /// - Returns: A tuple containing whether a branch occurred and whether a page boundary was crossed
     func bvs(value: UInt8) -> (didBranch: Bool, didCrossPageBoundary: Bool) {
-        emuLogger.debug("bvs")
+        NESLogger.debug("bvs")
         
         if registers.status.readFlag(.overflow) {
             let offset = Int16(Int8(bitPattern: value))
@@ -497,7 +497,7 @@ extension NES.CPU {
     
     /// Set Interrupt Disable:
     func sei() {
-        emuLogger.debug("sei")
+        NESLogger.debug("sei")
         
         registers.status.setFlag(.interrupt, to: true)
     }
@@ -507,7 +507,7 @@ extension NES.CPU {
     /// - Parameters:
     ///   - value: The memory address where the register's value will be stored.
     func sta(value address: UInt16) {
-        emuLogger.debug("sta")
+        NESLogger.debug("sta")
         
         memoryManager.write(registers.accumulator, to: address)
     }
@@ -515,7 +515,7 @@ extension NES.CPU {
     /// AND Accumulator + indexX, then store result at the specified memory address:
     /// Illegal Opcode.
     func sax(value address: UInt16) {
-        emuLogger.debug("sax")
+        NESLogger.debug("sax")
         
         let result = registers.accumulator & registers.indexX
         memoryManager.write(result, to: address)
@@ -526,7 +526,7 @@ extension NES.CPU {
     /// - Parameters:
     ///   - value: The memory address where the register's value will be stored.
     func sty(value address: UInt16) {
-        emuLogger.debug("sty")
+        NESLogger.debug("sty")
         
         memoryManager.write(registers.indexY, to: address)
     }
@@ -536,7 +536,7 @@ extension NES.CPU {
     /// - Parameters:
     ///   - value: The memory address where the register's value will be stored.
     func stx(value address: UInt16) {
-        emuLogger.debug("stx")
+        NESLogger.debug("stx")
         
         memoryManager.write(registers.indexX, to: address)
     }
@@ -544,7 +544,7 @@ extension NES.CPU {
     /// Decrement Y Register:
     /// Updates the zero and negative flags based on the result.
     func dey() {
-        emuLogger.debug("dey")
+        NESLogger.debug("dey")
         
         registers.indexY &-= 1
         updateZeroNegativeFlags(for: registers.indexY)
@@ -553,7 +553,7 @@ extension NES.CPU {
     /// Transfer X to Accumulator:
     /// Updates the zero and negative flags based on the result.
     func txa() { // x gon give it to ya
-        emuLogger.debug("txa")
+        NESLogger.debug("txa")
         
         registers.accumulator = registers.indexX
         updateZeroNegativeFlags()
@@ -564,7 +564,7 @@ extension NES.CPU {
     /// Unstable - do not use.
     /// From 'Now Go Bang' - "The value of this constant depends on temperature, the chip series, and maybe other factors" 
     func xaa() {
-        emuLogger.debug("xaa")
+        NESLogger.debug("xaa")
         
         fatalError("XAA is not implemented")
     }
@@ -573,7 +573,7 @@ extension NES.CPU {
     /// If the carry flag is not set then add the relative displacement to the program counter to cause a branch to a new location.
     /// - Returns: A tuple containing whether a branch occurred and whether a page boundary was crossed
     func bcc(value: UInt8) -> (didBranch: Bool, didCrossPageBoundary: Bool) {
-        emuLogger.debug("bcc")
+        NESLogger.debug("bcc")
         
         if !registers.status.readFlag(.carry) {
             let offset = Int16(Int8(bitPattern: value))
@@ -594,7 +594,7 @@ extension NES.CPU {
     /// "Illegal" Opcode.
     /// Unstable - do not use.
     func ahx() {
-        emuLogger.debug("ahx")
+        NESLogger.debug("ahx")
         
         fatalError("AHX not implemented")
     }
@@ -602,7 +602,7 @@ extension NES.CPU {
     /// Transfer Y to Accumulator:
     /// Updates the zero and negative flags.
     func tya() {
-        emuLogger.debug("tya")
+        NESLogger.debug("tya")
         
         registers.accumulator = registers.indexY
         updateZeroNegativeFlags()
@@ -610,7 +610,7 @@ extension NES.CPU {
     
     /// Transfer X to Stack Pointer:
     func txs() {
-        emuLogger.debug("txs")
+        NESLogger.debug("txs")
         
         registers.stackPointer = registers.indexX
     }
@@ -619,7 +619,7 @@ extension NES.CPU {
     /// "Illegal" Opcode.
     /// Unstable - do not use.
     func tas() {
-        emuLogger.debug("tas")
+        NESLogger.debug("tas")
         
         fatalError("TAS not implemented")
     }
@@ -628,7 +628,7 @@ extension NES.CPU {
     /// "Illegal" Opcode.
     /// Unstable - do not use.
     func shy() {
-        emuLogger.debug("shy")
+        NESLogger.debug("shy")
         
         fatalError("SHY not implemented")
     }
@@ -637,7 +637,7 @@ extension NES.CPU {
     /// "Illegal" Opcode.
     /// Unstable - do not use.
     func shx() {
-        emuLogger.debug("shx")
+        NESLogger.debug("shx")
         
         fatalError("SHX not implemented")
     }
@@ -645,7 +645,7 @@ extension NES.CPU {
     /// Load Y Register:
     /// Sets the zero and negative flags.
     func ldy(value: UInt8) {
-        emuLogger.debug("ldy")
+        NESLogger.debug("ldy")
         
         registers.indexY = value
         updateZeroNegativeFlags(for: value)
@@ -654,7 +654,7 @@ extension NES.CPU {
     /// Load Accumulator Register:
     /// Sets the zero and negative flags.
     func lda(value: UInt8) {
-        emuLogger.debug("lda")
+        NESLogger.debug("lda")
         
         registers.accumulator = value
         
@@ -664,7 +664,7 @@ extension NES.CPU {
     /// Load X Register:
     /// Sets the zero and negative flags.
     func ldx(value: UInt8) {
-        emuLogger.debug("ldx")
+        NESLogger.debug("ldx")
         
         registers.indexX = value
         updateZeroNegativeFlags(for: value)
@@ -674,7 +674,7 @@ extension NES.CPU {
     /// "Illegal" Opcode
     /// Sets the zero and negative flags.
     func lax(value: UInt8) {
-        emuLogger.debug("lax")
+        NESLogger.debug("lax")
         
         registers.accumulator = value
         registers.indexX = value
@@ -685,7 +685,7 @@ extension NES.CPU {
     /// Transfer Accumulator to Y:
     /// Sets zero and negative flags.
     func tay() {
-        emuLogger.debug("tay")
+        NESLogger.debug("tay")
         
         registers.indexY = registers.accumulator
         updateZeroNegativeFlags(for: registers.indexY)
@@ -694,7 +694,7 @@ extension NES.CPU {
     /// Transfer Accumulator to X:
     /// Sets zero and negative flags.
     func tax() {
-        emuLogger.debug("tax")
+        NESLogger.debug("tax")
         
         registers.indexX = registers.accumulator
         updateZeroNegativeFlags(for: registers.indexX)
@@ -704,7 +704,7 @@ extension NES.CPU {
     /// If the carry flag is set then add the relative displacement to the program counter to cause a branch to a new location.
     /// - Returns: A tuple containing whether a branch occurred and whether a page boundary was crossed
     func bcs(value: UInt8) -> (didBranch: Bool, didCrossPageBoundary: Bool) {
-        emuLogger.debug("bcs")
+        NESLogger.debug("bcs")
         
         if registers.status.readFlag(.carry) {
             let offset = Int16(Int8(bitPattern: value))
@@ -723,7 +723,7 @@ extension NES.CPU {
     
     /// Clear Overflow Flag:
     func clv() {
-        emuLogger.debug("clv")
+        NESLogger.debug("clv")
         
         registers.status.setFlag(.overflow, to: false)
     }
@@ -731,7 +731,7 @@ extension NES.CPU {
     /// Transfer Stack Pointer to X:
     /// Sets the zero and negative flags.
     func tsx() {
-        emuLogger.debug("tsx")
+        NESLogger.debug("tsx")
         
         registers.indexX = registers.stackPointer
         
@@ -742,7 +742,7 @@ extension NES.CPU {
     /// "Illegal" Opcode.
     /// ANDs provided value with the stack pointer, and then updates the accumulator and index X register with the result.
     func las(value: UInt8) {
-        emuLogger.debug("las")
+        NESLogger.debug("las")
         
         let result = registers.stackPointer & value
         
@@ -758,7 +758,7 @@ extension NES.CPU {
     /// - Parameters:
     ///   - value: The value to compare with the Y register.
     func cpy(value: UInt8) {
-        emuLogger.debug("cpy")
+        NESLogger.debug("cpy")
         
         let result = Int(registers.indexY) - Int(value)
         
@@ -772,7 +772,7 @@ extension NES.CPU {
     /// - Parameters:
     ///   - value: The value to compare with Accumulator.
     func cmp(value: UInt8) {
-        emuLogger.debug("cmp")
+        NESLogger.debug("cmp")
         
         let result = registers.accumulator &- value
         
@@ -786,7 +786,7 @@ extension NES.CPU {
     /// Decrements the given value by one and compares the result with the accumulator.
     /// Updates the carry, zero, and negative flags based on the comparison.
     func dcp(value: inout UInt8) {
-        emuLogger.debug("dcp")
+        NESLogger.debug("dcp")
         
         value &-= 1
         
@@ -805,7 +805,7 @@ extension NES.CPU {
     ///     - Zero (Z): Set if result is zero, cleared otherwise
     ///     - Negative (N): Set if bit 7 of result is set, cleared otherwise
     func dec(value: inout UInt8) {
-        emuLogger.debug("dec")
+        NESLogger.debug("dec")
         
         value &-= 1
         
@@ -819,7 +819,7 @@ extension NES.CPU {
     ///     - Zero (Z): Set if Y becomes zero, cleared otherwise
     ///     - Negative (N): Set if bit 7 of Y is set, cleared otherwise
     func iny() {
-        emuLogger.debug("iny")
+        NESLogger.debug("iny")
         
         registers.indexY &+= 1
         updateZeroNegativeFlags(for: registers.indexY)
@@ -832,7 +832,7 @@ extension NES.CPU {
     ///     - Zero (Z): Set if X becomes zero, cleared otherwise
     ///     - Negative (N): Set if bit 7 of X is set, cleared otherwise
     func dex() {
-        emuLogger.debug("dex")
+        NESLogger.debug("dex")
         
         registers.indexX &-= 1
         updateZeroNegativeFlags(for: registers.indexX)
@@ -842,7 +842,7 @@ extension NES.CPU {
     /// "Illegal" Opcode.
     /// Performs (A AND X) - parameter, stores the result in X, and sets flags like CMP.
     func axs(value: UInt8) {
-        emuLogger.debug("axs")
+        NESLogger.debug("axs")
         
         let andResult = registers.accumulator & registers.indexX
         let subtractedResult = andResult &- value
@@ -858,7 +858,7 @@ extension NES.CPU {
     /// If the zero flag is not set then add the relative displacement to the program counter to cause a branch to a new location.
     /// - Returns: A tuple containing whether a branch occurred and whether a page boundary was crossed
     func bne(value: UInt8) -> (didBranch: Bool, didCrossPageBoundary: Bool) {
-        emuLogger.debug("bne")
+        NESLogger.debug("bne")
         
         if !registers.status.readFlag(.zero) {
             let offset = Int16(Int8(bitPattern: value))
@@ -878,7 +878,7 @@ extension NES.CPU {
     /// Clear Decimal Mode:
     // TODO: - Support Decimal mode
     func cld() {
-        emuLogger.debug("cld")
+        NESLogger.debug("cld")
         
         registers.status.setFlag(.decimal, to: false)
     }
@@ -888,7 +888,7 @@ extension NES.CPU {
     /// - Parameters:
     ///   - value: The value to compare with the X register.
     func cpx(value: UInt8) {
-        emuLogger.debug("cpx")
+        NESLogger.debug("cpx")
         
         let result = Int(registers.indexX) - Int(value)
         
@@ -903,7 +903,7 @@ extension NES.CPU {
     /// Updates the zero, carry, overflow, and negative flags based on the result.
     /// - Parameter value: The byte value to subtract from the accumulator
     func sbc(value: UInt8) {
-        emuLogger.debug("sbc")
+        NESLogger.debug("sbc")
         
         let initialAccumulator = registers.accumulator // Save for overflow check
         
@@ -926,7 +926,7 @@ extension NES.CPU {
     /// Increments the value at the specified memory location by one, then subtracts the result from the accumulator
     /// along with the carry flag, updating the accumulator and flags accordingly (zero, negative, carry, overflow).
     func isc(value: inout UInt8) {
-        emuLogger.debug("isc")
+        NESLogger.debug("isc")
         
         inc(value: &value)
         sbc(value: value)
@@ -935,7 +935,7 @@ extension NES.CPU {
     /// Increment Memory:
     /// Updates the zero and negative flags based on the result.
     func inc(value: inout UInt8) {
-        emuLogger.debug("inc")
+        NESLogger.debug("inc")
         
         value &+= 1
         updateZeroNegativeFlags(for: value)
@@ -948,7 +948,7 @@ extension NES.CPU {
     ///     - Zero (Z): Set if X becomes zero, cleared otherwise
     ///     - Negative (N): Set if bit 7 of X is set, cleared otherwise
     func inx() {
-        emuLogger.debug("inx")
+        NESLogger.debug("inx")
         
         registers.indexX &+= 1
         updateZeroNegativeFlags(for: registers.indexX)
@@ -958,7 +958,7 @@ extension NES.CPU {
     /// If the negative flag is clear then add the relative displacement to the program counter to cause a branch to a new location.
     /// - Returns: A tuple containing whether a branch occurred and whether a page boundary was crossed
     func beq(value: UInt8) -> (didBranch: Bool, didCrossPageBoundary: Bool) {
-        emuLogger.debug("beq")
+        NESLogger.debug("beq")
         
         if registers.status.readFlag(.zero) {
             let offset = Int16(Int8(bitPattern: value))
@@ -978,7 +978,7 @@ extension NES.CPU {
     /// Set Decimal Flag:
     // TODO: - Support Decimal mode
     func sed() {
-        emuLogger.debug("sed")
+        NESLogger.debug("sed")
         
         registers.status.setFlag(.decimal, to: true)
     }

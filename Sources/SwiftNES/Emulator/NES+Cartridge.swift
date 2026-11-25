@@ -8,41 +8,29 @@ extension NES {
     }
 }
 
-import Foundation
-
 // MARK: - Convenience Initializers
 
 extension NES.Cartridge {
-    public convenience init(fileURL: URL) throws {
-        try self.init(data: try Data(contentsOf: fileURL))
-    }
-    
-    public convenience init(data: Data) throws {
-        let bytes = Array(data)
+    public convenience init(bytes: [UInt8]) throws {
+        guard bytes.count > 16 // Header size
+        else { throw NESError.cartridge(.invalidHeader(bytes)) }
         
-        try self.init(fileData: bytes)
-    }
-    
-    private convenience init(fileData: [UInt8]) throws {
-        guard fileData.count > 16 // Header size
-        else { throw NESError.cartridge(.invalidHeader(fileData)) }
+        guard bytes[0] == 0x4E, bytes[1] == 0x45,
+              bytes[2] == 0x53, bytes[3] == 0x1A // Expected iNES header identifier
+        else { throw NESError.cartridge(.invalidHeader(Array(bytes[0..<16]))) }
         
-        guard fileData[0] == 0x4E, fileData[1] == 0x45,
-              fileData[2] == 0x53, fileData[3] == 0x1A // Expected iNES header identifier
-        else { throw NESError.cartridge(.invalidHeader(Array(fileData[0..<16]))) }
-        
-        let prgSize = Int(fileData[4]) * 16 * 1024 // Number of 16KB PRG-ROM banks
+        let prgSize = Int(bytes[4]) * 16 * 1024 // Number of 16KB PRG-ROM banks
         
         let prgStartIndex = 16 // Starts after header
         let prgEndIndex = prgStartIndex + prgSize
         
-        let chrSize = Int(fileData[5]) * 8 * 1024  // Number of 8KB CHR-ROM banks
+        let chrSize = Int(bytes[5]) * 8 * 1024  // Number of 8KB CHR-ROM banks
         
         let chrStartIndex = prgEndIndex
         let chrEndIndex = chrStartIndex + chrSize
         
         // Extract mirroring information from header
-        let flags6 = fileData[6]
+        let flags6 = bytes[6]
         let hasFourScreenVRAM = (flags6 & 0x08) != 0
         let verticalMirroring = (flags6 & 0x01) != 0
         
@@ -56,8 +44,8 @@ extension NES.Cartridge {
         }
         
         self.init(mapper: Mapper0(
-            programMemory: Array(fileData[prgStartIndex..<prgEndIndex]),
-            characterMemory: Array(fileData[chrStartIndex..<chrEndIndex]),
+            programMemory: Array(bytes[prgStartIndex..<prgEndIndex]),
+            characterMemory: Array(bytes[chrStartIndex..<chrEndIndex]),
             mirroringMode: mirroringMode
         ))
     }

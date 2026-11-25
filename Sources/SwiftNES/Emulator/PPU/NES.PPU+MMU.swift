@@ -35,7 +35,7 @@ extension NES.PPU {
             switch address & 0x3FFF { // Mirror everything above $3FFF
             case 0x0000...0x1FFF: // Pattern Tables
                 guard let cartridge else {
-                    emuLogger.error("Attempted to read pattern table with no cartridge present")
+                    NESLogger.error("Attempted to read pattern table with no cartridge present")
                     return 0
                 }
                 
@@ -54,7 +54,7 @@ extension NES.PPU {
             case 0x3F00...0x3FFF: // Palette RAM
                 return readPalette(from: address)
             default:
-                emuLogger.error("PPU attempted to read from invalid address: \(String(format: "0x%04X", address))")
+                NESLogger.error("PPU attempted to read from invalid address: 0x\(address.hexString())")
                 return 0
             }
         }
@@ -63,7 +63,7 @@ extension NES.PPU {
             switch address & 0x3FFF {
             case 0x0000...0x1FFF: // Pattern Tables
                 guard let cartridge else {
-                    emuLogger.error("Attempted to write to pattern table with no cartridge present")
+                    NESLogger.error("Attempted to write to pattern table with no cartridge present")
                     return
                 }
                 
@@ -81,7 +81,7 @@ extension NES.PPU {
             case 0x3F00...0x3FFF: // Palette RAM
                 writePalette(value, to: address)
             default:
-                emuLogger.error("PPU attempted to write \(String(format: "0x%02X", value)) to invalid address: \(String(format: "0x%04X", address))")
+                NESLogger.error("PPU attempted to write 0x\(value.hexString()) to invalid address: 0x\(address.hexString())")
             }
         }
         

@@ -27,6 +27,7 @@ extension NES {
         
         // TODO: - Solidify Result Error type to specific cases
         var frameCallback: ((Result<Frame, Error>) -> Void)?
+        var frameReady = false
         public internal(set) var renderState: RenderState = .idle
         
         init(cartridge: Cartridge?, triggerNMI: @escaping () -> Void) {
@@ -183,6 +184,7 @@ extension NES {
             cycle = 0
             scanline = 0
             frame = 0
+            frameReady = false
             isOddFrame = false
             renderState = .idle
             previousNMIOutputLevel = false
@@ -272,7 +274,12 @@ extension NES {
             Self.masterPalette[Int(index & 0x3F)]
         }
         
+        func makeFrame() -> Frame {
+            frameBuffer.makeFrame()
+        }
+
         private func outputFrame() {
+            frameReady = true
             guard let frameCallback else { return }
             frameCallback(.success(frameBuffer.makeFrame()))
         }

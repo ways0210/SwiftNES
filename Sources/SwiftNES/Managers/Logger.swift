@@ -1,44 +1,80 @@
-import Foundation
-import OSLog
+public enum NESLogLevel: Int, Comparable, Sendable {
+    case debug = 0
+    case info
+    case notice
+    case warning
+    case error
 
-protocol Loggerable: Sendable {
-    func error(_ message: String)
-    func debug(_ message: String)
-    func warning(_ message: String)
-    func info(_ message: String)
-    func notice(_ message: String)
+    public static func < (lhs: Self, rhs: Self) -> Bool {
+        lhs.rawValue < rhs.rawValue
+    }
+
+    var label: String {
+        switch self {
+        case .debug: "DEBUG"
+        case .info: "INFO"
+        case .notice: "NOTICE"
+        case .warning: "WARNING"
+        case .error: "ERROR"
+        }
+    }
 }
 
-extension Logger: Loggerable {
-    static let emu = {
-        let subsystem = Bundle.main.bundleIdentifier ?? "com.mazjap.SwiftNESTest"
-        let category = "emulatorCPUOperations"
-        
-        return Logger(subsystem: subsystem, category: category)
-    }()
-    
-    @_disfavoredOverload
-    func error(_ message: String) { self.error("\(message)") }
-    @_disfavoredOverload
-    func debug(_ message: String) { self.debug("\(message)") }
-    @_disfavoredOverload
-    func warning(_ message: String) { self.warning("\(message)") }
-    @_disfavoredOverload
-    func info(_ message: String) { self.info("\(message)") }
-    @_disfavoredOverload
-    func notice(_ message: String) { self.notice("\(message)") }
-}
+public enum NESLogger {
+    public typealias Handler = @Sendable (NESLogLevel, String) -> Void
 
-struct NopLogger: Loggerable {
-    func error(_ message: String) {}
-    func debug(_ message: String) {}
-    func warning(_ message: String) {}
-    func info(_ message: String) {}
-    func notice(_ message: String) {}
-}
+    /// Minimum level forwarded to `handler`. Defaults to `.info` so per-opcode
+    /// `.debug` traces do not flood stdout in debug builds unless opted in.
+    public nonisolated(unsafe) static var minimumLevel: NESLogLevel = .info
 
-#if DEBUG
-let emuLogger: Loggerable = Logger.emu
-#else
-let emuLogger: Loggerable = NopLogger()
-#endif
+    /// Pluggable static log sink. Defaults to `print` in `DEBUG` builds and
+    /// `nil` (no-op) in release builds. Configure before starting emulation.
+    #if DEBUG
+    public nonisolated(unsafe) static var handler: Handler? = { level, message in
+        print("[\(level.label)] \(message)")
+    }
+    #else
+    public nonisolated(unsafe) static var handler: Handler? = nil
+    #endif
+
+    @inline(__always)
+    static func log(_ level: NESLogLevel, _ message: @autoclosure () -> String) {
+        log(level, message(), minimumLevel: minimumLevel, handler: handler)
+    }
+
+    @inline(__always)
+    static func log(
+        _ level: NESLogLevel,
+        _ message: @autoclosure () -> String,
+        minimumLevel: NESLogLevel,
+        handler: Handler?
+    ) {
+        guard level >= minimumLevel, let handler else { return }
+        handler(level, message())
+    }
+
+    @inline(__always)
+    static func debug(_ message: @autoclosure () -> String) {
+        log(.debug, message())
+    }
+
+    @inline(__always)
+    static func info(_ message: @autoclosure () -> String) {
+        log(.info, message())
+    }
+
+    @inline(__always)
+    static func notice(_ message: @autoclosure () -> String) {
+        log(.notice, message())
+    }
+
+    @inline(__always)
+    static func warning(_ message: @autoclosure () -> String) {
+        log(.warning, message())
+    }
+
+    @inline(__always)
+    static func error(_ message: @autoclosure () -> String) {
+        log(.error, message())
+    }
+}

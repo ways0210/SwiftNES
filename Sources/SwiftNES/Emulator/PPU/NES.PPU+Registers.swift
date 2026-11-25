@@ -133,7 +133,7 @@ extension NES.PPU.Registers {
             switch register {
                 // Write-only registers return last data bus value
             case 0x00, 0x01, 0x03, 0x05, 0x06:
-                emuLogger.notice("Attempted read from write-only PPU status register")
+                NESLogger.notice("Attempted read from write-only PPU status register")
                 return lastDataBusValue
             case 0x02:
                 writeToggle = false
@@ -143,7 +143,7 @@ extension NES.PPU.Registers {
             case 0x07:
                 return data
             default:
-                fatalError("Read request to non-existent PPU Register: \(String(format: "%02x", register))")
+                fatalError("Read request to non-existent PPU Register: \(register.hexString(uppercase: false))")
             }
         }()
         
@@ -165,7 +165,7 @@ extension NES.PPU.Registers {
         case 0x01: mask.rawValue = value
         case 0x02:
             // Status register is read-only
-            emuLogger.warning("Attempted write to read-only PPU status register")
+            NESLogger.warning("Attempted write to read-only PPU status register")
             return
         case 0x03: oamAddr = value
         case 0x04: oamData = value
@@ -193,7 +193,7 @@ extension NES.PPU.Registers {
             
             writeToggle.toggle()
         case 0x07: data = value
-        default: fatalError("Write request to non-existent PPU Register: \(String(format: "%02x", register))")
+        default: fatalError("Write request to non-existent PPU Register: \(register.hexString(uppercase: false))")
         }
     }
     

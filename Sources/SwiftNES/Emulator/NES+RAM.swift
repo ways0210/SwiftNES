@@ -1,5 +1,3 @@
-import Foundation
-
 extension NES {
     public class RandomAccessMemory: Memory {
         public let size: UInt16

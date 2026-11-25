@@ -1,5 +1,3 @@
-import Foundation
-
 public typealias NES = NintendoEntertainmentSystem
 
 public enum NESMaxRunCount: Sendable {
@@ -24,11 +22,8 @@ public class NintendoEntertainmentSystem {
     public let input: InputHandler
     public private(set) var cartridge: Cartridge?
     
-    /// - Parameters:
-    ///   - cartridge: The cartridge to boot with, if any.
-    ///   - controllers: The live button state the controller ports read from.
-    ///     Pass one in to keep a reference that's safe to update from other threads.
-    public init(cartridge: Cartridge? = nil, controllers: Controller.Inputs = .init()) {
+    /// - Parameter cartridge: The cartridge to boot with, if any.
+    public init(cartridge: Cartridge? = nil) {
         self.cartridge = cartridge
         let memoryManager = CPU.MMU(cartridge: cartridge)
         
@@ -37,7 +32,7 @@ public class NintendoEntertainmentSystem {
             cpu.triggerNMI()
         })
         self.apu = APU()
-        self.input = InputHandler(controllers: controllers)
+        self.input = InputHandler()
         
         memoryManager.handleOAMDMA = { [unowned cpu] page in
             cpu.performOAMDMA(page: page)
@@ -57,6 +52,84 @@ public class NintendoEntertainmentSystem {
         
         self.reset()
     }
+
+    /// Sets the held buttons for both controllers ahead of the next frame.
+    public func setInputs(
+        playerOne: Controller.Button,
+        playerTwo: Controller.Button = []
+    ) {
+        input.set(playerOne: playerOne, playerTwo: playerTwo)
+    }
+
+    /// Executes a single CPU instruction and advances the PPU and APU to match.
+    ///
+    /// - Returns: The number of CPU cycles consumed by the instruction.
+    @discardableResult
+    public func stepInstruction() -> UInt16 {
+        let cpuCycles = cpu.executeNextInstruction()
+
+        // PPU steps 3 times per CPU cycle
+        for _ in 0..<cpuCycles * 3 {
+            ppu.step()
+        }
+
+        // APU steps once per CPU cycle
+        for _ in 0..<cpuCycles {
+            apu.step()
+        }
+
+        return cpuCycles
+    }
+
+    /// Advances emulation synchronously until the PPU finishes the next frame.
+    ///
+    /// - Throws: `NESError.cartridge(.noCartridge)` if no cartridge is loaded.
+    public func stepFrame() throws -> PPU.Frame {
+        guard cartridge != nil else { throw NESError.cartridge(.noCartridge) }
+
+        ppu.frameReady = false
+        while !ppu.frameReady {
+            stepInstruction()
+        }
+        ppu.frameReady = false
+        return ppu.makeFrame()
+    }
+
+    /// Advances emulation until either the PPU completes a frame or `options`
+    /// triggers an early exit.
+    ///
+    /// Pass the same `totalCycles` and `totalInstructions` counters across
+    /// successive frames to enforce a run limit across an entire session.
+    ///
+    /// - Throws: `NESError.cartridge(.noCartridge)` if no cartridge is loaded.
+    public func stepFrame(
+        options: NESRunOption?,
+        totalCycles: inout UInt64,
+        totalInstructions: inout UInt64
+    ) throws -> FrameOrFinish {
+        guard cartridge != nil else { throw NESError.cartridge(.noCartridge) }
+
+        ppu.frameReady = false
+        while true {
+            let cpuCycles = stepInstruction()
+            totalCycles += UInt64(cpuCycles)
+            totalInstructions += 1
+
+            if let result = checkRunLimit(
+                options: options,
+                totalCycles: totalCycles,
+                totalInstructions: totalInstructions
+            ) {
+                ppu.frameReady = false
+                return .finish(result)
+            }
+
+            if ppu.frameReady {
+                ppu.frameReady = false
+                return .frame(ppu.makeFrame())
+            }
+        }
+    }
     
     func run(options: NESRunOption? = nil) throws -> NESRunResult {
         guard cartridge != nil else { throw NESError.cartridge(.noCartridge) }
@@ -65,40 +138,16 @@ public class NintendoEntertainmentSystem {
         var totalInstructions: UInt64 = 0
 
         while true {
-            // Execute one CPU instruction
-            let cpuCycles = cpu.executeNextInstruction()
-            
+            let cpuCycles = stepInstruction()
             totalCycles += UInt64(cpuCycles)
             totalInstructions += 1
-            
-            // PPU steps 3 times per CPU cycle
-            for _ in 0..<cpuCycles * 3 {
-                ppu.step()
-            }
-            
-            // APU steps once per CPU cycle
-            for _ in 0..<cpuCycles {
-                apu.step()
-            }
-            
-            // Early exit check. The counts carried back are the totals actually
-            // reached, which can overshoot the limit by up to one instruction —
-            // the loop only tests on instruction boundaries.
-            switch options {
-            case let .maxRunCount(.cycles(maxCycles)):
-                if totalCycles >= maxCycles {
-                    return .limitReached(.cycles(totalCycles))
-                }
-            case let .maxRunCount(.instructions(maxInstructions)):
-                if totalInstructions >= maxInstructions {
-                    return .limitReached(.instructions(totalInstructions))
-                }
-            case let .specificInstruction(instructionSet):
-                if instructionSet.contains(cpu.lastInstruction) {
-                    return .instructionOccurred(cpu.lastInstruction)
-                }
-            case .none:
-                break
+
+            if let result = checkRunLimit(
+                options: options,
+                totalCycles: totalCycles,
+                totalInstructions: totalInstructions
+            ) {
+                return result
             }
         }
     }
@@ -106,6 +155,33 @@ public class NintendoEntertainmentSystem {
     public func run(options: NESRunOption? = nil, frameCallback: @escaping (Result<PPU.Frame, Error>) -> Void) throws -> NESRunResult {
         ppu.setFrameCallback(frameCallback)
         return try run(options: options)
+    }
+
+    private func checkRunLimit(
+        options: NESRunOption?,
+        totalCycles: UInt64,
+        totalInstructions: UInt64
+    ) -> NESRunResult? {
+        // Early exit check. The counts carried back are the totals actually
+        // reached, which can overshoot the limit by up to one instruction —
+        // the loop only tests on instruction boundaries.
+        switch options {
+        case let .maxRunCount(.cycles(maxCycles)):
+            if totalCycles >= maxCycles {
+                return .limitReached(.cycles(totalCycles))
+            }
+        case let .maxRunCount(.instructions(maxInstructions)):
+            if totalInstructions >= maxInstructions {
+                return .limitReached(.instructions(totalInstructions))
+            }
+        case let .specificInstruction(instructionSet):
+            if instructionSet.contains(cpu.lastInstruction) {
+                return .instructionOccurred(cpu.lastInstruction)
+            }
+        case .none:
+            break
+        }
+        return nil
     }
     
     public enum FrameOrFinish: Sendable {

@@ -1,17 +1,8 @@
-import Foundation
-
-enum NESError: Error {
+public enum NESError: Error, Sendable {
     case cartridge(CartridgeError)
-    case session(SessionError)
 }
 
-enum SessionError: Error {
-    /// A second `start()`/`load()` was attempted while a session was already
-    /// driving the emulator on its own thread.
-    case alreadyRunning
-}
-
-enum CartridgeError: Error {
+public enum CartridgeError: Error, Sendable {
     case noCartridge
     case invalidHeader([UInt8])
 }

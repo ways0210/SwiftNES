@@ -132,82 +132,6 @@ struct ControllerTests {
         #expect(port.shiftRegister == 0)
         #expect(port.read(live: .all) == 0, "Reset port shouldn't still be reloading")
     }
-    
-    // MARK: - Inputs
-    
-    typealias Inputs = NES.Controller.Inputs
-    
-    @Test("Inputs start with nothing held")
-    func testInputsStartEmpty() {
-        let inputs = Inputs()
-        
-        #expect(inputs.buttons(for: .one) == [])
-        #expect(inputs.buttons(for: .two) == [])
-    }
-    
-    @Test("Press and release only affect the given buttons and player")
-    func testInputsPressRelease() {
-        let inputs = Inputs()
-        
-        inputs.press([.a, .left], for: .one)
-        inputs.press(.start, for: .two)
-        #expect(inputs.buttons(for: .one) == [.a, .left])
-        #expect(inputs.buttons(for: .two) == .start)
-        
-        inputs.press(.b, for: .one)
-        inputs.release(.a, for: .one)
-        #expect(inputs.buttons(for: .one) == [.b, .left])
-        #expect(inputs.buttons(for: .two) == .start)
-    }
-    
-    @Test("Set replaces everything held")
-    func testInputsSet() {
-        let inputs = Inputs()
-        inputs.press([.a, .b], for: .one)
-        
-        inputs.set(.up, for: .one)
-        #expect(inputs.buttons(for: .one) == .up)
-    }
-    
-    @Test("Release all clears both players")
-    func testInputsReleaseAll() {
-        let inputs = Inputs()
-        inputs.press(.all, for: .one)
-        inputs.press(.all, for: .two)
-        
-        inputs.releaseAll()
-        #expect(inputs.buttons(for: .one) == [])
-        #expect(inputs.buttons(for: .two) == [])
-    }
-    
-    /// Each task repeatedly presses and releases its own button, so every
-    /// press/release is a read-modify-write racing the others on the same
-    /// player. Without the lock, lost updates leave stray buttons held.
-    /// Run under `swift test --sanitize=thread --disable-xctest` to also catch
-    /// the race itself. `--disable-xctest` is required on macOS 26: SwiftPM's
-    /// XCTest discovery helper refuses the injected TSan runtime.
-    @Test("Concurrent presses and releases don't lose updates")
-    func testInputsConcurrentAccess() async {
-        let inputs = Inputs()
-        let buttons: [Button] = [.a, .b, .select, .start, .up, .down, .left, .right]
-        
-        await withTaskGroup(of: Void.self) { group in
-            for player in NES.Controller.Player.allCases {
-                for button in buttons {
-                    group.addTask {
-                        for _ in 0..<5_000 {
-                            inputs.press(button, for: player)
-                            _ = inputs.buttons(for: player)
-                            inputs.release(button, for: player)
-                        }
-                    }
-                }
-            }
-        }
-        
-        #expect(inputs.buttons(for: .one) == [])
-        #expect(inputs.buttons(for: .two) == [])
-    }
 
     // MARK: - Input Handler
 
@@ -216,8 +140,7 @@ struct ControllerTests {
     /// An input handler whose ports have been strobed high then low.
     func latchedHandler(one: Button = [], two: Button = []) -> InputHandler {
         let handler = InputHandler()
-        handler.controllers.set(one, for: .one)
-        handler.controllers.set(two, for: .two)
+        handler.set(playerOne: one, playerTwo: two)
         handler.write(1)
         handler.write(0)
         return handler
@@ -258,11 +181,11 @@ struct ControllerTests {
     @Test("Only bit 0 of a write drives the strobe")
     func testHandlerWriteUsesBitZero() {
         let handler = InputHandler()
-        handler.controllers.set(.a, for: .one)
+        handler.set(.a, for: .one)
 
         handler.write(0xFF)
         handler.write(0xFE)
-        handler.controllers.set([], for: .one)
+        handler.set([], for: .one)
 
         #expect(handler.read(from: .one) & 1 == 1, "0xFE should have dropped strobe and latched A")
         #expect(handler.read(from: .one) & 1 == 0, "Register should be shifting, not reloading")
@@ -276,7 +199,7 @@ struct ControllerTests {
         handler.reset()
 
         #expect(handler.read(from: .one) == 0x40, "Reset register shouldn't report anything held")
-        #expect(handler.controllers.buttons(for: .one) == .all)
+        #expect(handler.buttons(for: .one) == .all)
     }
 
     // MARK: - Console Reset
@@ -285,7 +208,7 @@ struct ControllerTests {
     func testConsoleResetKeepsHeldButtons() {
         let nes = NES(cartridge: .init(mapper: NES.Cartridge.MapperTest()))
         let mmu = nes.cpu.memoryManager
-        nes.input.controllers.set([.a, .start], for: .one)
+        nes.setInputs(playerOne: [.a, .start])
 
         // Leave strobe high mid-poll, as if reset hit while a game was reading
         mmu.write(0x01, to: 0x4016)
@@ -315,8 +238,7 @@ struct ControllerTests {
         }
 
         nes.cpu.registers.programCounter = 0x8000
-        nes.input.controllers.set(one, for: .one)
-        nes.input.controllers.set(two, for: .two)
+        nes.setInputs(playerOne: one, playerTwo: two)
 
         let result = try nes.run(options: .specificInstruction([0x4C]))
         guard case .instructionOccurred(0x4C) = result else {
@@ -383,32 +305,19 @@ struct ControllerTests {
         #expect(nes.cpu.memoryManager.read(from: 0x00) == 0b1001_0010)
     }
 
-    // MARK: - Frontend Access
+    // MARK: - Synchronous Input API
 
-    @Test("An injected Inputs drives the emulator's controller ports")
-    func testNESUsesInjectedInputs() {
-        let inputs = Inputs()
-        let nes = NES(cartridge: .init(mapper: NES.Cartridge.MapperTest()), controllers: inputs)
+    @Test("setInputs drives the emulator's controller ports")
+    func testNESSetInputsDrivesPorts() {
+        let nes = NES(cartridge: .init(mapper: NES.Cartridge.MapperTest()))
         let mmu = nes.cpu.memoryManager
 
-        #expect(nes.input.controllers === inputs)
-
-        inputs.press(.a, for: .one)
+        nes.setInputs(playerOne: .a, playerTwo: .b)
         mmu.write(0x01, to: 0x4016)
         mmu.write(0x00, to: 0x4016)
 
         #expect(mmu.read(from: 0x4016) == 0x41)
-    }
-
-    /// Deliberately synchronous: if `controllers` weren't `nonisolated`, reaching
-    /// it from outside the actor would need an `await` and this wouldn't compile.
-    @Test("Runner controllers are reachable without awaiting the actor")
-    func testRunnerControllersAreNonisolated() {
-        let runner = NESRunner()
-
-        runner.controllers.press([.a, .right], for: .one)
-        runner.controllers.release(.a, for: .one)
-
-        #expect(runner.controllers.buttons(for: .one) == .right)
+        #expect(mmu.read(from: 0x4017) == 0x40) // P2 A not held
+        #expect(mmu.read(from: 0x4017) == 0x41) // P2 B held
     }
 }

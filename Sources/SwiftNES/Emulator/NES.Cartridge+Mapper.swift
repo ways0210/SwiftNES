@@ -75,7 +75,7 @@ extension NES.Cartridge {
             default:
                 // Addresses outside of the defined ranges are typically not used.
                 // Returning 0 for simplicity, but error handling could be added.
-                print("Mapper0 read from unsupported address: \(address)")
+                NESLogger.warning("Mapper0 read from unsupported address: 0x\(address.hexString())")
                 return 0
             }
         }

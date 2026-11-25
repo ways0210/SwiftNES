@@ -21,7 +21,7 @@ class ProgramFlowTests {
             throw TestError.couldNotReadFile
         }
         
-        return try NES.Cartridge(data: data)
+        return try NES.Cartridge(bytes: Array(data))
     }
     
     /// Runs a ROM to the cycle limit and returns the last frame it produced.
@@ -79,5 +79,16 @@ class ProgramFlowTests {
         withKnownIssue("Results are only reported on screen and through the APU, so they cannot be asserted automatically yet") {
             #expect(Bool(false))
         }
+    }
+
+    @Test("Synchronous stepFrame advances the emulator by one complete frame")
+    func testStepFrameProducesFrame() throws {
+        let nes = NES(cartridge: try cartridge(forResource: "branch_basics"))
+
+        let firstFrame = try nes.stepFrame()
+        let secondFrame = try nes.stepFrame()
+
+        #expect(firstFrame.data.count == NES.PPU.Frame.pixelCount)
+        #expect(secondFrame.data.count == NES.PPU.Frame.pixelCount)
     }
 }

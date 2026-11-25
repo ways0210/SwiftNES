@@ -174,8 +174,7 @@ class MemoryManagementTests {
     func testControllerPortAccess() {
         let nes = NES(cartridge: .init(mapper: NES.Cartridge.MapperTest()))
         let mmu = nes.cpu.memoryManager
-        nes.input.controllers.set(.a, for: .one)
-        nes.input.controllers.set(.b, for: .two)
+        nes.setInputs(playerOne: .a, playerTwo: .b)
         
         // Strobe both controllers through $4016
         mmu.write(0x01, to: 0x4016)
@@ -191,8 +190,7 @@ class MemoryManagementTests {
     func testControllerIgnoresFrameCounterWrites() {
         let nes = NES(cartridge: .init(mapper: NES.Cartridge.MapperTest()))
         let mmu = nes.cpu.memoryManager
-        nes.input.controllers.set(.a, for: .one)
-        nes.input.controllers.set(.a, for: .two)
+        nes.setInputs(playerOne: .a, playerTwo: .a)
         
         // $4017 writes belong to the APU frame counter
         mmu.write(0x01, to: 0x4017)

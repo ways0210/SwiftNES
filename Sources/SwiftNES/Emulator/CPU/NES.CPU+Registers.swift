@@ -1,5 +1,3 @@
-import Foundation
-
 extension NES.CPU {
     struct Registers: Sendable {
         /// Program Counter (PC) - 16-bit register that holds the memory address of the next

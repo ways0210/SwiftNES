@@ -52,7 +52,7 @@ extension NES.CPU {
                 return internalRAM.read(from: MemoryMap.resolveRamAddress(address: address))
             case 0x2000...0x3FFF:
                 guard let readPPURegister else {
-                    emuLogger.error("Received access/modify request to PPU register, but no PPU register access handlers were provided")
+                    NESLogger.error("Received access/modify request to PPU register, but no PPU register access handlers were provided")
                     return 0
                 }
                 
@@ -64,7 +64,7 @@ extension NES.CPU {
                 return 0; #warning("TODO: - Retrieve from APU registers")
             case 0x4016, 0x4017:
                 guard let readController else {
-                    emuLogger.error("Received read request to controller port, but no controller handlers were provided")
+                    NESLogger.error("Received read request to controller port, but no controller handlers were provided")
                     return 0
                 }
                 
@@ -75,7 +75,7 @@ extension NES.CPU {
             case 0x4020...0xFFFF:
                 // Handled by Cartridges mapper
                 guard let cartridge else {
-                    emuLogger.error("Read request failed: Cartridge is nil for address: \(address) (\(String(address, radix: 16)))")
+                    NESLogger.error("Read request failed: Cartridge is nil for address: \(address) (\(String(address, radix: 16)))")
                     return 0
                 }
                 
@@ -96,7 +96,7 @@ extension NES.CPU {
                 internalRAM.write(value, to: MemoryMap.resolveRamAddress(address: address))
             case 0x2000...0x3FFF:
                 guard let writePPURegister else {
-                    emuLogger.error("Received access/modify request to PPU register, but no PPU register access handlers were provided")
+                    NESLogger.error("Received access/modify request to PPU register, but no PPU register access handlers were provided")
                     return
                 }
                 
@@ -108,7 +108,7 @@ extension NES.CPU {
             case 0x4016:
                 // Controller strobe. $4017 writes are the APU frame counter, not player two.
                 guard let writeController else {
-                    emuLogger.error("Received write request to controller port, but no controller handlers were provided")
+                    NESLogger.error("Received write request to controller port, but no controller handlers were provided")
                     return
                 }
                 
@@ -122,7 +122,7 @@ extension NES.CPU {
             case 0x4020...0xFFFF:
                 // Handled by Cartridges mapper
                 guard let cartridge else {
-                    emuLogger.error("Read request failed: Cartridge is nil for address: \(address) (\(String(address, radix: 16)))")
+                    NESLogger.error("Read request failed: Cartridge is nil for address: \(address) (\(String(address, radix: 16)))")
                     return
                 }
                 
