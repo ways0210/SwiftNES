@@ -21,6 +21,7 @@ public class NintendoEntertainmentSystem {
     public let apu: APU
     public let input: InputHandler
     public private(set) var cartridge: Cartridge?
+    private var pendingDMCDMACycles: UInt16 = 0
     
     /// - Parameter cartridge: The cartridge to boot with, if any.
     public init(cartridge: Cartridge? = nil) {
@@ -49,8 +50,28 @@ public class NintendoEntertainmentSystem {
         memoryManager.writeController = { [unowned input] value in
             input.write(value)
         }
+        memoryManager.readAPUStatus = { [unowned apu] openBus in
+            apu.readStatus(openBus: openBus)
+        }
+        memoryManager.writeAPURegister = { [unowned apu] value, address in
+            apu.write(value, to: address)
+        }
+        cpu.apuIRQPending = { [unowned apu] in
+            apu.irqAsserted
+        }
+        apu.readMemory = { [unowned memoryManager] address in
+            memoryManager.read(from: address)
+        }
+        apu.onDMCDMACycles = { [unowned self] cycles in
+            self.pendingDMCDMACycles &+= cycles
+        }
         
         self.reset()
+    }
+
+    /// Configures the APU output sample rate in Hz.
+    public func configureAudio(sampleRate: Double) {
+        apu.configureAudio(sampleRate: sampleRate)
     }
 
     /// Sets the held buttons for both controllers ahead of the next frame.
@@ -66,19 +87,37 @@ public class NintendoEntertainmentSystem {
     /// - Returns: The number of CPU cycles consumed by the instruction.
     @discardableResult
     public func stepInstruction() -> UInt16 {
-        let cpuCycles = cpu.executeNextInstruction()
+        let instructionCycles = cpu.executeNextInstruction()
+        var totalCycles = instructionCycles
 
         // PPU steps 3 times per CPU cycle
-        for _ in 0..<cpuCycles * 3 {
+        for _ in 0..<Int(instructionCycles) * 3 {
             ppu.step()
         }
 
         // APU steps once per CPU cycle
-        for _ in 0..<cpuCycles {
+        for _ in 0..<Int(instructionCycles) {
             apu.step()
         }
 
-        return cpuCycles
+        // Drain any DMC DMA stall cycles triggered during instruction execution or APU stepping
+        while pendingDMCDMACycles > 0 {
+            let dmaCycles = pendingDMCDMACycles
+            pendingDMCDMACycles = 0
+
+            cpu.addDMACycles(dmaCycles)
+            totalCycles &+= dmaCycles
+
+            for _ in 0..<Int(dmaCycles) * 3 {
+                ppu.step()
+            }
+
+            for _ in 0..<Int(dmaCycles) {
+                apu.step()
+            }
+        }
+
+        return totalCycles
     }
 
     /// Advances emulation synchronously until the PPU finishes the next frame.
@@ -190,6 +229,7 @@ public class NintendoEntertainmentSystem {
     }
     
     public func reset() {
+        pendingDMCDMACycles = 0
         cpu.reset()
         ppu.reset(cartridge: cartridge)
         apu.reset()

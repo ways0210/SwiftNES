@@ -54,6 +54,10 @@ extension NES.Cartridge {
         /// by zero which correctly failed blargg's test ROMs.
         private var chrRAM: [UInt8]
         let hasCHRRAM: Bool
+
+        /// 8KB PRG-RAM mapped at `$6000-$7FFF`, used by Family BASIC and
+        /// blargg `$6000` NROM test ROMs.
+        private var prgRAM: [UInt8]
         
         let prgStart: UInt16 = 0x8000
         let prgEnd: UInt16 = 0xFFFF
@@ -68,6 +72,7 @@ extension NES.Cartridge {
             self.chrRAM = characterMemory.isEmpty
                 ? [UInt8](repeating: 0, count: 0x2000)
                 : []
+            self.prgRAM = [UInt8](repeating: 0, count: 0x2000)
         }
         
         func read(from address: UInt16) -> UInt8 {
@@ -81,6 +86,8 @@ extension NES.Cartridge {
                 let normalizedAddress = Int(address - 0x8000)
                 let mirrorAddress = normalizedAddress % prgROM.count
                 return prgROM[mirrorAddress]
+            case 0x6000...0x7FFF:
+                return prgRAM[Int(address - 0x6000)]
             case 0x0000...0x1FFF:
                 if hasCHRRAM {
                     return chrRAM[Int(address)]
@@ -96,11 +103,16 @@ extension NES.Cartridge {
         }
         
         func write(_ value: UInt8, to address: UInt16) {
-            // NROM has no banking registers. The only writable memory it can have
-            // is CHR RAM, and only on cartridges that shipped without CHR ROM.
-            guard hasCHRRAM, (0x0000...0x1FFF).contains(address) else { return }
-
-            chrRAM[Int(address)] = value
+            switch address {
+            case 0x0000...0x1FFF:
+                guard hasCHRRAM else { return }
+                chrRAM[Int(address)] = value
+            case 0x6000...0x7FFF:
+                prgRAM[Int(address - 0x6000)] = value
+            default:
+                // NROM has no banking registers and PRG-ROM is read-only.
+                break
+            }
         }
     }
 }

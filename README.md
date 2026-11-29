@@ -15,46 +15,52 @@ A Nintendo Entertainment System (NES) emulator core written in Swift. This packa
   - Core rendering pipeline
   - Background and sprite rendering
   - Palette management
+- Audio Processing Unit (APU) with:
+  - All 5 hardware channels (Pulse 1 & 2, Triangle, Noise, DMC)
+  - 4-step / 5-step Frame Counter, Length Counters, Envelopes, and Sweep units
+  - Non-linear hardware mixer, analog RC filter chain (90 Hz / 440 Hz HPF, 14 kHz LPF), and configurable PCM resampling
+  - Level-triggered APU Frame & DMC IRQs and DMC DMA memory reader
 - Standard controller input for both players
-- Initial cartridge support with Mapper 0
+- Cartridge support for the core NES mapper set:
+  - Mapper 0 (NROM)
+  - Mapper 1 (MMC1 / SxROM)
+  - Mapper 2 (UxROM)
+  - Mapper 3 (CNROM)
+  - Mapper 4 (MMC3 / TxROM)
+  - Mapper 7 (AxROM)
 
 ### Under Development
 
 The emulator is still in development, and several key components are not yet implemented:
 
-- [ ] Audio Processing Unit (APU)
-  - [ ] Waveform generation
-  - [ ] Audio mixing
-  - [ ] Channel emulation
-
-- [ ] Extended cartridge support
-  - [ ] Multiple mapper implementations
-  - [ ] Battery-backed save support
-
+- [ ] Battery-backed save support
 - [ ] Debug tooling
   - [ ] Assembler
-  - [ ] Dissasembler
+  - [ ] Disassembler
   - [ ] Memory visualizer & manipulator
 
-- Highly unstable instructions as described by [masswerk](https://www.masswerk.at/nowgobang/2021/6502-illegal-opcodes) (which I currently do not plan to implement)
+### Not Currently Planned
+
+- **Additional mappers**: Mappers 0, 1, 2, 3, 4, and 7 already cover the vast majority of the NES library. Niche or expansion mappers (such as MMC2, MMC5, VRC6/VRC7, Sunsoft FME-7, or Color Dreams) could be added in the future, but no additional mappers are currently planned.
+- **Highly unstable 6502 illegal opcodes** as described by [masswerk](https://www.masswerk.at/nowgobang/2021/6502-illegal-opcodes).
   
 ## Technical Implementation Details
 
-### CPU/PPU Synchronization
+### CPU/PPU/APU Synchronization
 
-This emulator uses instruction-level synchronization rather than cycle-accurate emulation. While the original NES hardware runs all components (CPU, PPU, APU) off a single master clock, this emulator completes an entire CPU instruction before updating other components. After each CPU instruction, the PPU and APU (once implemented) will be advanced by the corresponding number of cycles.
+This emulator uses instruction-level synchronization rather than cycle-accurate emulation. While the original NES hardware runs all components (CPU, PPU, APU) off a single master clock, this emulator completes an entire CPU instruction before updating other components. After each CPU instruction, the PPU and APU are advanced by the corresponding number of cycles.
 
-This will simplify the implementation and make debugging easier while maintaining sufficient accuracy. Timing-critical operations (like VBlank) occur at scanline/frame boundaries rather than individual cycles, so this approach will preserve the necessary timing relationships for video output. Sprite zero hits 
+This simplifies the implementation and makes debugging easier while maintaining sufficient accuracy. Timing-critical operations (like VBlank) occur at scanline/frame boundaries rather than individual cycles, so this approach preserves the necessary timing relationships for video and audio output.
 
 ### Frame Rate
 
-The original NES runs at 60.1 FPS, but this emulator will target 60 FPS to match modern displays. This will result in the emulator running ~0.17% slower than original hardware. This difference should be imperceptible during gameplay, and will avoid potential frame skips from trying to maintain 60.1 FPS on 60 Hz displays.
+The original NES runs at 60.1 FPS, but this emulator targets 60 FPS to match modern displays. This results in the emulator running ~0.17% slower than original hardware. This difference is imperceptible during gameplay, and avoids potential frame skips from trying to maintain 60.1 FPS on 60 Hz displays.
 
 ### Other Timing Considerations
 
-- Audio timing: The APU will be updated in chunks rather than continuously
+- Audio timing: The APU is stepped in instruction-sized chunks rather than interleaved mid-instruction, and its resampler is aligned to the 60 FPS target to avoid buffer drift
 - Input polling: Controller input is sampled when the CPU reads $4016/$4017, at instruction granularity rather than on the exact cycle
-- DMA transfers: These will appear to happen instantly from the CPU's perspective rather than taking the correct number of cycles, though the cycle count will still be appropriately added to the timing
+- DMA transfers: OAM DMA and DMC DMA transfers happen atomically from the CPU's perspective rather than interleaved cycle-by-cycle, with the corresponding stall cycles billed to CPU/PPU/APU timing
 
 ## Installation
 
@@ -122,7 +128,7 @@ let frame = try nes.stepFrame()
 
 ### Hosted Async Runner (`SwiftNESRunner`)
 
-For Apple, Linux, or Windows hosts, `SwiftNESRunner` drives `NES.stepFrame()` in a `Task` paced by `ContinuousClock` and bridges cross-thread inputs through a lock-free `Atomic<UInt16>`:
+For Apple, Linux, or Windows hosts, `SwiftNESRunner` drives `NES.stepFrame()` in a `Task` paced by `ContinuousClock`, bridges cross-thread inputs through a lock-free `Atomic<UInt16>`, and streams mono PCM audio through a lock-free SPSC `AudioBuffer`:
 
 ```swift
 import SwiftNES
@@ -165,7 +171,7 @@ NESLogger.handler = { level, message in
 
 ## WebAssembly (browser)
 
-`Web/` runs the core in the browser: players open or drop their own `.nes` file (it never leaves their browser), or play the bundled [BrickBreaker](https://github.com/AleffCorrea/BrickBreaker) by Aleff Correa (MIT, see `Web/roms/brickbreaker.LICENSE.txt`). Keyboard, gamepads (two players) and on-screen touch controls all work. There's no sound until the APU is implemented.
+`Web/` runs the core in the browser: players open or drop their own `.nes` file (it never leaves their browser), or play the bundled [BrickBreaker](https://github.com/AleffCorrea/BrickBreaker) by Aleff Correa (MIT, see `Web/roms/brickbreaker.LICENSE.txt`). Keyboard, gamepads (two players), on-screen touch controls, and Web Audio (`AudioWorklet`) APU sound all work.
 
 ### Building
 
@@ -200,7 +206,7 @@ nes.setButtons(Button.A | Button.RIGHT);       // player one; a second argument 
 context.putImageData(nes.stepFrame(), 0, 0);   // an ImageData over the core's 256×240 buffer
 ```
 
-`loadROM` throws `ROMError` for files it can't read. If the core hits a `fatalError`, calls throw `CrashError` with Swift's message, and a new `SwiftNES` is needed. Only mapper 0 (NROM) is wired up so far: `NES.Cartridge(bytes:)` always builds `Mapper0`, so `parseHeader(bytes).mapper` lets a page warn about other cartridges.
+`loadROM` throws `ROMError` for files it can't read or cartridges using an unsupported mapper. If the core hits a `fatalError`, calls throw `CrashError` with Swift's message, and a new `SwiftNES` is needed. Mappers 0 (NROM), 1 (MMC1), 2 (UxROM), 3 (CNROM), 4 (MMC3), and 7 (AxROM) are supported (`SUPPORTED_MAPPERS`); `parseHeader(bytes).mapper` lets a page inspect a cartridge's mapper before loading.
 
 ## Project Structure
 
@@ -208,9 +214,11 @@ context.putImageData(nes.stepFrame(), 0, 0);   // an ImageData over the core's 2
   - Emulator/
     - CPU/ — 6502 CPU implementation
     - PPU/ — Graphics processing
+    - APU/ — 2A03 audio synthesis, mixing, filtering, and resampling
+    - Mappers/ — Cartridge mappers (0, 1, 2, 3, 4, 7)
   - Helpers/
   - Managers/
-- Sources/SwiftNESRunner/ — Async `Task` + `ContinuousClock` runner and `Atomic` input bridge
+- Sources/SwiftNESRunner/ — Async `Task` + `ContinuousClock` runner, `Atomic` input bridge, and lock-free SPSC audio ring buffer
 - Wasm/ — Separate package that builds the core as a WebAssembly module with a C ABI (`Sources/SwiftNESWasm/Exports.swift`)
 - Web/ — Browser frontend for that module (plain HTML, CSS and JavaScript; no build step)
 

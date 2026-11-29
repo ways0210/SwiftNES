@@ -5,6 +5,9 @@ import { SwiftNES, Button, ROMError, CrashError, SUPPORTED_MAPPERS, parseHeader 
 const FRAME_MS = 1000 / 60; // SwiftNES targets 60 fps (see the core's README)
 const MAX_CATCH_UP = 3; // frames run in one tick at most, after a stall
 const DEMO = { url: 'roms/brickbreaker.nes', name: 'BrickBreaker' };
+const STORAGE_VOLUME_KEY = 'swiftnes:volume';
+const STORAGE_MUTED_KEY = 'swiftnes:muted';
+const DEFAULT_VOLUME = 0.8;
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('canvas');
@@ -13,6 +16,8 @@ const overlay = $('overlay');
 const fileInput = $('file');
 const pauseButton = document.querySelector('[data-action="pause"]');
 const resetButton = document.querySelector('[data-action="reset"]');
+const muteButton = document.querySelector('[data-action="mute"]');
+const volumeSlider = $('volume');
 
 let nes = null;
 let loaded = null; // { name, bytes }
@@ -20,6 +25,134 @@ let paused = false;
 let running = false;
 let lastTime = null;
 let backlog = 0;
+
+let audioContext = null;
+let workletNode = null;
+let audioInitPromise = null;
+let volume = DEFAULT_VOLUME;
+let muted = false;
+
+// MARK: - Audio
+
+function loadAudioPreferences() {
+  try {
+    const storedVolume = Number.parseFloat(localStorage.getItem(STORAGE_VOLUME_KEY));
+    if (Number.isFinite(storedVolume) && storedVolume >= 0 && storedVolume <= 1) {
+      volume = storedVolume;
+    }
+    const storedMuted = localStorage.getItem(STORAGE_MUTED_KEY);
+    if (storedMuted === 'true' || storedMuted === 'false') {
+      muted = storedMuted === 'true';
+    }
+  } catch {
+    // Storage may be blocked in sandboxed or private contexts.
+  }
+  updateAudioUI();
+}
+
+function saveAudioPreferences() {
+  try {
+    localStorage.setItem(STORAGE_VOLUME_KEY, String(volume));
+    localStorage.setItem(STORAGE_MUTED_KEY, String(muted));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function effectiveGain() {
+  return muted ? 0 : volume;
+}
+
+function syncAudioGain() {
+  workletNode?.port.postMessage({ type: 'gain', gain: effectiveGain() });
+}
+
+function updateAudioUI() {
+  const isSilent = muted || volume === 0;
+  muteButton.setAttribute('aria-pressed', String(muted));
+  muteButton.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
+  muteButton.title = muted ? 'Unmute (M)' : 'Mute (M)';
+  muteButton.textContent = isSilent ? '🔇' : '🔊';
+  volumeSlider.value = String(volume);
+}
+
+function setMuted(value) {
+  muted = Boolean(value);
+  if (!muted && volume === 0) volume = DEFAULT_VOLUME;
+  updateAudioUI();
+  saveAudioPreferences();
+  syncAudioGain();
+}
+
+function setVolume(value) {
+  const clamped = Math.max(0, Math.min(1, value));
+  if (!Number.isFinite(clamped)) return;
+  volume = clamped;
+  if (muted && volume > 0) muted = false;
+  updateAudioUI();
+  saveAudioPreferences();
+  syncAudioGain();
+}
+
+function clearAudio() {
+  workletNode?.port.postMessage({ type: 'clear' });
+}
+
+function suspendAudio() {
+  clearAudio();
+  if (audioContext && audioContext.state === 'running') {
+    audioContext.suspend().catch(() => {});
+  }
+}
+
+function resumeAudio() {
+  if (audioContext && audioContext.state === 'suspended' && running && !paused && !document.hidden) {
+    audioContext.resume().catch(() => {});
+  }
+}
+
+function ensureAudio({ resume = true } = {}) {
+  const AudioCtx = window.AudioContext ?? window.webkitAudioContext;
+  if (!AudioCtx) return Promise.resolve(false);
+
+  if (!audioContext) {
+    try {
+      audioContext = new AudioCtx();
+    } catch (error) {
+      console.warn('Web Audio unavailable:', error);
+      return Promise.resolve(false);
+    }
+    nes?.setSampleRate(audioContext.sampleRate);
+  }
+
+  if (resume && audioContext.state === 'suspended' && !paused && !document.hidden) {
+    audioContext.resume().catch(() => {});
+  }
+
+  if (!audioInitPromise) {
+    audioInitPromise = (async () => {
+      if (!audioContext.audioWorklet) return false;
+      try {
+        await audioContext.audioWorklet.addModule(new URL('./audio-worklet.js', import.meta.url));
+        workletNode = new AudioWorkletNode(audioContext, 'swiftnes-audio', {
+          numberOfInputs: 0,
+          numberOfOutputs: 1,
+          outputChannelCount: [2],
+        });
+        workletNode.connect(audioContext.destination);
+        syncAudioGain();
+        nes?.setSampleRate(audioContext.sampleRate);
+        return true;
+      } catch (error) {
+        console.warn('AudioWorklet initialization failed:', error);
+        audioInitPromise = null;
+        return false;
+      }
+    })();
+  }
+
+  return audioInitPromise;
+}
 
 // MARK: - Overlay
 
@@ -40,6 +173,7 @@ function hideOverlay() {
 async function createEmulator() {
   try {
     nes = await SwiftNES.create();
+    if (audioContext) nes.setSampleRate(audioContext.sampleRate);
   } catch (error) {
     console.error(error);
     showOverlay("The emulator couldn't start.", error.message);
@@ -55,10 +189,13 @@ async function loadROM(bytes, name) {
     return;
   }
 
+  ensureAudio();
+
   if (!nes || nes.crashed) {
     if (!(await createEmulator())) return;
   }
 
+  clearAudio();
   try {
     nes.loadROM(bytes);
   } catch (error) {
@@ -68,6 +205,7 @@ async function loadROM(bytes, name) {
     }
     throw error;
   }
+  if (audioContext) nes.setSampleRate(audioContext.sampleRate);
 
   loaded = { name, bytes };
   clearScreen();
@@ -117,6 +255,7 @@ function showError(title, detail = '') {
 
 function showCrash(error) {
   stop();
+  suspendAudio();
   pauseButton.disabled = true;
   resetButton.disabled = true;
   console.error(error);
@@ -139,15 +278,18 @@ function clearScreen() {
 }
 
 function start() {
+  resumeAudio();
   if (running) return;
   running = true;
   lastTime = null;
   backlog = 0;
+  resumeAudio();
   requestAnimationFrame(tick);
 }
 
 function stop() {
   running = false;
+  clearAudio();
 }
 
 function tick(time) {
@@ -169,6 +311,13 @@ function tick(time) {
       const [one, two] = readControllers();
       nes.setButtons(one, two);
       nes.stepFrame();
+      if (workletNode) {
+        const samples = nes.audio;
+        if (samples.length > 0) {
+          const copy = new Float32Array(samples);
+          workletNode.port.postMessage({ type: 'samples', samples: copy }, [copy.buffer]);
+        }
+      }
       backlog -= FRAME_MS;
       ran++;
     }
@@ -184,8 +333,14 @@ function setPaused(value) {
   paused = value;
   pauseButton.setAttribute('aria-pressed', String(value));
   pauseButton.textContent = value ? 'Resume' : 'Pause';
-  if (value) showOverlay('Paused', 'Press P or Resume to keep playing.');
-  else if (!overlay.hidden && $('crash-actions').hidden && $('overlay-actions').hidden) hideOverlay();
+  if (value) {
+    suspendAudio();
+    showOverlay('Paused', 'Press P or Resume to keep playing.');
+  } else {
+    clearAudio();
+    resumeAudio();
+    if (!overlay.hidden && $('crash-actions').hidden && $('overlay-actions').hidden) hideOverlay();
+  }
 }
 
 // MARK: - Input
@@ -221,12 +376,21 @@ window.addEventListener('keydown', (event) => {
   // Leave browser and system shortcuts alone (⌘R, ⌘W, Ctrl+Tab, …).
   if (event.metaKey || event.ctrlKey || event.altKey) return;
 
+  if (event.code === 'KeyM') {
+    ensureAudio({ resume: running && !paused });
+    setMuted(!muted);
+    event.preventDefault();
+    return;
+  }
   if (event.code === 'KeyP' && loaded && !nes?.crashed) {
-    setPaused(!paused);
+    const nextPaused = !paused;
+    if (!nextPaused) ensureAudio();
+    setPaused(nextPaused);
     event.preventDefault();
     return;
   }
   if (event.code in KEYS && loaded) {
+    ensureAudio({ resume: running && !paused });
     heldKeys.add(event.code);
     tapped |= KEYS[event.code];
     event.preventDefault(); // arrows would scroll, Backspace would go back in some browsers
@@ -285,6 +449,7 @@ function buttonsAt(x, y) {
 
 function trackPointer(event) {
   if (!touches.has(event.pointerId) && event.type !== 'pointerdown') return;
+  if (event.type === 'pointerdown') ensureAudio({ resume: running && !paused });
   const buttons = buttonsAt(event.clientX, event.clientY);
   touches.set(event.pointerId, buttons);
   tapped |= buttons;
@@ -318,15 +483,27 @@ document.addEventListener('click', (event) => {
   const action = event.target.closest('[data-action]')?.dataset.action;
   switch (action) {
     case 'open':
+      ensureAudio({ resume: false });
       fileInput.click();
       break;
     case 'demo':
+      ensureAudio();
       loadDemo();
       break;
-    case 'pause':
-      setPaused(!paused);
+    case 'mute':
+      ensureAudio({ resume: running && !paused });
+      setMuted(!muted);
+      if (loaded) canvas.focus({ preventScroll: true });
       break;
+    case 'pause': {
+      const nextPaused = !paused;
+      if (!nextPaused) ensureAudio();
+      setPaused(nextPaused);
+      break;
+    }
     case 'reset':
+      ensureAudio({ resume: running && !paused });
+      clearAudio();
       try {
         nes?.reset();
       } catch (error) {
@@ -335,6 +512,7 @@ document.addEventListener('click', (event) => {
       canvas.focus({ preventScroll: true });
       break;
     case 'restart':
+      ensureAudio();
       restart();
       break;
     case 'fullscreen': {
@@ -343,7 +521,18 @@ document.addEventListener('click', (event) => {
       else (screen.requestFullscreen ?? screen.webkitRequestFullscreen)?.call(screen);
       break;
     }
+    default:
+      if (event.target === canvas && running && !paused) ensureAudio();
+      break;
   }
+});
+
+volumeSlider.addEventListener('input', () => {
+  ensureAudio({ resume: running && !paused });
+  setVolume(Number.parseFloat(volumeSlider.value));
+});
+volumeSlider.addEventListener('pointerup', () => {
+  if (loaded) canvas.focus({ preventScroll: true });
 });
 
 fileInput.addEventListener('change', () => {
@@ -380,10 +569,13 @@ window.addEventListener('drop', (event) => {
 document.addEventListener('visibilitychange', () => {
   lastTime = null;
   backlog = 0;
+  if (document.hidden) suspendAudio();
+  else resumeAudio();
 });
 
 // MARK: - Start
 
+loadAudioPreferences();
 clearScreen();
 
 if (await createEmulator()) {

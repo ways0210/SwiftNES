@@ -19,10 +19,12 @@ export const Button = Object.freeze({
 });
 
 /** Status codes returned by the core. Keep in sync with `Status` in Exports.swift. */
-const Status = Object.freeze({ OK: 0, NO_CARTRIDGE: 1, INVALID_HEADER: 2, INVALID_ROM: 3 });
+const Status = Object.freeze({ OK: 0, NO_CARTRIDGE: 1, INVALID_HEADER: 2, INVALID_ROM: 3, UNSUPPORTED_MAPPER: 4 });
 
-/** iNES mappers the core implements. */
-export const SUPPORTED_MAPPERS = new Set([0]);
+const EMPTY_AUDIO = new Float32Array(0);
+
+/** iNES mappers the core implements (NROM, MMC1, UxROM, CNROM, MMC3, AxROM). */
+export const SUPPORTED_MAPPERS = new Set([0, 1, 2, 3, 4, 7]);
 
 export class ROMError extends Error {}
 
@@ -206,6 +208,7 @@ export class SwiftNES {
       }
     });
     if (status === Status.INVALID_ROM) throw new ROMError('The file is shorter than its header says. It may be truncated.');
+    if (status === Status.UNSUPPORTED_MAPPER) throw new ROMError(`This ROM uses mapper ${header.mapper}, which isn't supported.`);
     if (status !== Status.OK) throw new ROMError("The emulator couldn't read this ROM's header.");
     return header;
   }
@@ -230,6 +233,17 @@ export class SwiftNES {
   }
 
   /**
+   * Configures the APU output sample rate in Hz (e.g. 44100 or 48000).
+   * No-ops cleanly if the loaded Wasm binary predates audio exports.
+   * @param {number} sampleRate
+   */
+  setSampleRate(sampleRate) {
+    if (typeof this.#exports.nes_set_sample_rate !== 'function') return;
+    if (!Number.isFinite(sampleRate) || sampleRate <= 0) return;
+    this.#call(() => this.#exports.nes_set_sample_rate(sampleRate | 0));
+  }
+
+  /**
    * Runs one frame. Returns an `ImageData` that views the core's frame buffer
    * directly: draw it before the next `stepFrame()`, which overwrites it.
    */
@@ -249,6 +263,25 @@ export class SwiftNES {
       this.#frameBuffer = this.#memory.buffer;
     }
     return this.#frame;
+  }
+
+  /**
+   * Mono Float32 PCM samples from the most recent `stepFrame()`. Views the
+   * core's transfer buffer directly: copy or transfer it before the next
+   * `stepFrame()`, which overwrites it.
+   */
+  get audio() {
+    if (
+      this.crashed ||
+      typeof this.#exports.nes_audio_buffer !== 'function' ||
+      typeof this.#exports.nes_audio_sample_count !== 'function'
+    ) {
+      return EMPTY_AUDIO;
+    }
+    const count = this.#exports.nes_audio_sample_count();
+    if (count <= 0) return EMPTY_AUDIO;
+    const ptr = this.#exports.nes_audio_buffer();
+    return new Float32Array(this.#memory.buffer, ptr, count);
   }
 
   #call(body) {

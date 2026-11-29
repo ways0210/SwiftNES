@@ -37,6 +37,10 @@
           <button type="button" data-action="open">Open ROM…</button>
           <button type="button" data-action="demo">BrickBreaker</button>
           <span class="spacer"></span>
+          <div class="audio-controls">
+            <button type="button" data-action="mute" aria-pressed="false" aria-label="Mute" title="Mute (M)">🔊</button>
+            <input type="range" id="volume" min="0" max="1" step="0.01" value="0.8" aria-label="Volume" title="Volume" />
+          </div>
           <button type="button" data-action="pause" aria-pressed="false" disabled>Pause</button>
           <button type="button" data-action="reset" disabled>Reset</button>
           <button type="button" data-action="fullscreen" aria-label="Full screen">⛶</button>
@@ -70,14 +74,15 @@
           <div><dt><kbd>Enter</kbd></dt><dd>Start</dd></div>
           <div><dt><kbd>Shift</kbd> or <kbd>Backspace</kbd></dt><dd>Select</dd></div>
           <div><dt><kbd>P</kbd></dt><dd>Pause</dd></div>
+          <div><dt><kbd>M</kbd></dt><dd>Mute</dd></div>
         </dl>
         <p>Gamepads work too: the first one is player 1, the second player 2.</p>
 
         <h2>ROMs</h2>
         <p>
           Open or drop an iNES (<code>.nes</code>) file. It stays in your browser: nothing is uploaded.
-          SwiftNES only supports mapper 0 (NROM) cartridges so far, like <i>Donkey Kong</i>,
-          <i>Super Mario Bros.</i>, and <i>Balloon Fight</i>, and has no sound yet.
+          SwiftNES supports 2A03 APU audio and mappers 0 (NROM), 1 (MMC1), 2 (UxROM), 3 (CNROM),
+          4 (MMC3), and 7 (AxROM).
         </p>
         <p class="credits">
           <a href="https://github.com/AleffCorrea/BrickBreaker">BrickBreaker</a> is by Aleff Correa,

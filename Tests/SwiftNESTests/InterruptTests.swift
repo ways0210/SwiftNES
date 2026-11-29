@@ -330,4 +330,233 @@ class InterruptTests: TestBase {
        #expect(context.cpu.registers.stackPointer == initialSP + 3, "Stack pointer should reflect 3 pulls")
        #expect(context.elapsedCycles == 6, "RTI should take 6 cycles")
     }
+
+    // MARK: - Level-Triggered APU IRQ & Plumbing Tests
+
+    @Test("Level-triggered APU IRQ is held while I=1 and fires immediately after CLI")
+    func testAPUIRQHeldWhileDisabledFiresAfterCLI() {
+        let context = setupCPUState()
+
+        context.mmu.write(0xEA, to: 0x8000) // NOP (2 cycles)
+        context.mmu.write(0x58, to: 0x8001) // CLI (2 cycles)
+        context.mmu.write(0xEA, to: 0x8002) // NOP (2 cycles)
+
+        context.cpu.registers.status.setFlag(.interrupt, to: true)
+        context.nes.apu.irqAsserted = true
+
+        // While I=1, NOP runs normally without servicing IRQ
+        let nopCycles = context.cpu.executeNextInstruction()
+        #expect(nopCycles == 2)
+        #expect(context.cpu.registers.programCounter == 0x8001)
+        #expect(context.cpu.registers.status.contains(.interrupt))
+        #expect(context.nes.apu.irqAsserted)
+
+        // CLI clears I; level-triggered APU IRQ must fire immediately
+        let cliCycles = context.cpu.executeNextInstruction()
+        #expect(cliCycles == 2 + 7)
+        #expect(context.cpu.registers.programCounter == 0x10FE)
+        #expect(context.cpu.registers.status.contains(.interrupt))
+        #expect(context.nes.apu.irqAsserted, "CPU must not clear level-triggered APU IRQ line")
+
+        let pushedStatus = context.checkStack()
+        let pushedPC = UInt16(context.checkStack(back: 2)) << 8 | UInt16(context.checkStack(back: 1))
+        #expect(pushedPC == 0x8002)
+        #expect(pushedStatus & Status.interrupt.rawValue == 0)
+        #expect(pushedStatus & Status.break.rawValue == 0)
+    }
+
+    @Test("Level-triggered APU IRQ re-fires after RTI until cleared")
+    func testAPUIRQRefiresAfterRTIUntilCleared() {
+        let context = setupCPUState()
+
+        // Point IRQ vector to $9000 so handler has room in cartridge space
+        context.mmu.write(0x00, to: 0xFFFE)
+        context.mmu.write(0x90, to: 0xFFFF)
+
+        // Main program at $8000
+        context.mmu.write(0xEA, to: 0x8000) // NOP
+        context.mmu.write(0xEA, to: 0x8001) // NOP
+
+        // IRQ handler at $9000: INC $10; RTI
+        context.mmu.write(0xE6, to: 0x9000) // INC $10
+        context.mmu.write(0x10, to: 0x9001)
+        context.mmu.write(0x40, to: 0x9002) // RTI
+
+        context.nes.apu.irqAsserted = true
+
+        // First entry into IRQ after NOP at $8000
+        let firstCycles = context.cpu.executeNextInstruction()
+        #expect(firstCycles == 2 + 7)
+        #expect(context.cpu.registers.programCounter == 0x9000)
+
+        // Execute INC $10
+        context.cpu.executeNextInstruction()
+        #expect(context.mmu.read(from: 0x0010) == 1)
+        #expect(context.cpu.registers.programCounter == 0x9002)
+
+        // Execute RTI while apu.irqAsserted is STILL true -> must immediately re-enter IRQ
+        let refireCycles = context.cpu.executeNextInstruction()
+        #expect(refireCycles == 6 + 7)
+        #expect(context.cpu.registers.programCounter == 0x9000)
+        #expect(context.cpu.registers.status.contains(.interrupt))
+
+        // Execute INC $10 again
+        context.cpu.executeNextInstruction()
+        #expect(context.mmu.read(from: 0x0010) == 2)
+
+        // Acknowledge / clear the APU IRQ line before RTI
+        context.nes.apu.irqAsserted = false
+
+        // RTI now returns cleanly to $8001 without re-firing IRQ
+        let cleanRTICycles = context.cpu.executeNextInstruction()
+        #expect(cleanRTICycles == 6)
+        #expect(context.cpu.registers.programCounter == 0x8001)
+        #expect(!context.cpu.registers.status.contains(.interrupt))
+
+        // Next instruction executes normally
+        let nextCycles = context.cpu.executeNextInstruction()
+        #expect(nextCycles == 2)
+        #expect(context.cpu.registers.programCounter == 0x8002)
+        #expect(context.mmu.read(from: 0x0010) == 2)
+    }
+
+    @Test("NMI takes priority over asserted APU IRQ, and APU IRQ fires after NMI RTI")
+    func testNMITakesPriorityOverAPUIRQ() {
+        let context = setupCPUState()
+
+        // NMI vector -> $9100, IRQ vector -> $9000
+        context.mmu.write(0x00, to: 0xFFFA)
+        context.mmu.write(0x91, to: 0xFFFB)
+        context.mmu.write(0x00, to: 0xFFFE)
+        context.mmu.write(0x90, to: 0xFFFF)
+
+        // Main program at $8000
+        context.mmu.write(0xEA, to: 0x8000) // NOP
+        context.mmu.write(0xEA, to: 0x8001) // NOP
+
+        // NMI handler at $9100: INC $20; RTI
+        context.mmu.write(0xE6, to: 0x9100)
+        context.mmu.write(0x20, to: 0x9101)
+        context.mmu.write(0x40, to: 0x9102)
+
+        // IRQ handler at $9000: INC $21; RTI
+        context.mmu.write(0xE6, to: 0x9000)
+        context.mmu.write(0x21, to: 0x9001)
+        context.mmu.write(0x40, to: 0x9002)
+
+        // Assert both NMI and level-triggered APU IRQ simultaneously
+        context.nes.apu.irqAsserted = true
+        context.cpu.triggerNMI()
+
+        // NOP at $8000 -> NMI must win
+        let nmiEntryCycles = context.cpu.executeNextInstruction()
+        #expect(nmiEntryCycles == 2 + 7)
+        #expect(context.cpu.registers.programCounter == 0x9100)
+        #expect(context.cpu.registers.status.contains(.interrupt))
+        #expect(context.nes.apu.irqAsserted)
+
+        // Inside NMI handler, INC $20 runs while I=1 keeps APU IRQ masked
+        context.cpu.executeNextInstruction()
+        #expect(context.mmu.read(from: 0x0020) == 1)
+        #expect(context.mmu.read(from: 0x0021) == 0)
+        #expect(context.cpu.registers.programCounter == 0x9102)
+
+        // NMI RTI restores I=0 -> asserted APU IRQ must fire immediately
+        let nmiRTICycles = context.cpu.executeNextInstruction()
+        #expect(nmiRTICycles == 6 + 7)
+        #expect(context.cpu.registers.programCounter == 0x9000)
+        #expect(context.cpu.registers.status.contains(.interrupt))
+
+        // Inside IRQ handler, INC $21 runs
+        context.cpu.executeNextInstruction()
+        #expect(context.mmu.read(from: 0x0021) == 1)
+
+        // Clear APU IRQ and return cleanly to $8001
+        context.nes.apu.irqAsserted = false
+        let irqRTICycles = context.cpu.executeNextInstruction()
+        #expect(irqRTICycles == 6)
+        #expect(context.cpu.registers.programCounter == 0x8001)
+        #expect(!context.cpu.registers.status.contains(.interrupt))
+    }
+
+    @Test("MMU routes APU registers, preserves $4014/$4016, and returns $40 open bus on write-only APU reads")
+    func testMMUAPURegisterRouting() {
+        var statusOpenBusSeen: UInt8?
+        var apuWrites: [(UInt16, UInt8)] = []
+        var oamDMAPage: UInt8?
+        var controllerWrite: UInt8?
+
+        let mmu = NES.CPU.MMU(
+            handleOAMDMA: { oamDMAPage = $0 },
+            writeController: { controllerWrite = $0 },
+            readAPUStatus: { openBus in
+                statusOpenBusSeen = openBus
+                return 0xC5
+            },
+            writeAPURegister: { value, address in
+                apuWrites.append((address, value))
+            }
+        )
+
+        // Write-only APU registers and $4014 return $40 open bus
+        for address: UInt16 in 0x4000...0x4014 {
+            #expect(mmu.read(from: address) == 0x40)
+        }
+
+        // $4015 delegates to readAPUStatus with $40 open bus
+        #expect(mmu.read(from: 0x4015) == 0xC5)
+        #expect(statusOpenBusSeen == 0x40)
+
+        // Writes to $4000-$4013, $4015, $4017 route to writeAPURegister
+        mmu.write(0x11, to: 0x4000)
+        mmu.write(0x22, to: 0x4013)
+        mmu.write(0x33, to: 0x4014) // OAM DMA
+        mmu.write(0x44, to: 0x4015)
+        mmu.write(0x55, to: 0x4016) // Controller strobe
+        mmu.write(0x66, to: 0x4017) // Frame counter
+
+        #expect(oamDMAPage == 0x33)
+        #expect(controllerWrite == 0x55)
+        #expect(apuWrites.count == 4)
+        #expect(apuWrites[0].0 == 0x4000 && apuWrites[0].1 == 0x11)
+        #expect(apuWrites[1].0 == 0x4013 && apuWrites[1].1 == 0x22)
+        #expect(apuWrites[2].0 == 0x4015 && apuWrites[2].1 == 0x44)
+        #expect(apuWrites[3].0 == 0x4017 && apuWrites[3].1 == 0x66)
+
+        // NES wires apu.readMemory and configureAudio(sampleRate:)
+        let nes = createTestNES()
+        nes.cpu.memoryManager.write(0xA7, to: 0xC123)
+        #expect(nes.apu.readMemory?(0xC123) == 0xA7)
+
+        nes.configureAudio(sampleRate: 48_000)
+        #expect(nes.apu.sampleRate == 48_000)
+    }
+
+    @Test("NES stepInstruction accounts for DMC DMA stall cycles across CPU and PPU")
+    func testDMCDMACycleAccounting() {
+        let context = setupCPUState()
+        context.mmu.write(0xEA, to: 0x8000) // NOP (2 cycles)
+
+        let initialCPUCycles = context.cpu.clockCycleCount
+        let initialPPUCycle = context.nes.ppu.cycle
+        let initialPPUScanline = context.nes.ppu.scanline
+
+        // Queue 4 DMC DMA stall cycles as if triggered by a DMC fetch
+        context.nes.apu.onDMCDMACycles?(4)
+
+        let totalCycles = context.nes.stepInstruction()
+
+        // 2 instruction cycles + 4 DMC DMA cycles = 6 total CPU cycles, 18 PPU dots
+        #expect(totalCycles == 6)
+        #expect(context.cpu.clockCycleCount == initialCPUCycles + 6)
+        #expect(context.nes.ppu.scanline == initialPPUScanline)
+        #expect(context.nes.ppu.cycle == initialPPUCycle + 18)
+
+        // Pending DMC cycles must not leak across reset
+        context.nes.apu.onDMCDMACycles?(4)
+        context.nes.reset()
+        context.nes.cpu.registers.programCounter = 0x8000
+        let postResetCycles = context.nes.stepInstruction()
+        #expect(postResetCycles == 2)
+    }
 }

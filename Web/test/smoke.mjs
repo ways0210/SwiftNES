@@ -20,6 +20,9 @@ globalThis.fetch = async () => new Response(wasm, { headers: { 'Content-Type': '
 
 const nes = await SwiftNES.create();
 console.log('header', parseHeader(rom));
+if (typeof nes.setSampleRate === 'function') {
+  nes.setSampleRate(44100);
+}
 nes.loadROM(rom);
 
 const hash = (data) => {
@@ -29,6 +32,7 @@ const hash = (data) => {
 };
 
 const distinct = new Set();
+let totalAudioSamples = 0;
 const start = performance.now();
 for (let i = 0; i < frames; i++) {
   // Tap Start a few times so title screens move on.
@@ -36,10 +40,21 @@ for (let i = 0; i < frames; i++) {
   nes.setButtons(pressing ? Button.START : 0);
   const frame = nes.stepFrame();
   if (i % 30 === 0) distinct.add(hash(frame.data));
+
+  const audio = nes.audio;
+  totalAudioSamples += audio.length;
+  for (let s = 0; s < audio.length; s++) {
+    const sample = audio[s];
+    if (!Number.isFinite(sample) || sample < -1.05 || sample > 1.05) {
+      throw new Error(`Invalid audio sample ${sample} at frame ${i}, index ${s}`);
+    }
+  }
 }
 const ms = performance.now() - start;
+const avgSamplesPerFrame = frames > 0 ? totalAudioSamples / frames : 0;
 console.log(`${frames} frames in ${ms.toFixed(0)} ms: ${(frames / (ms / 1000)).toFixed(1)} fps (${(ms / frames).toFixed(2)} ms/frame)`);
 console.log(`distinct sampled frames: ${distinct.size}`);
+console.log(`audio samples: ${totalAudioSamples} total (${avgSamplesPerFrame.toFixed(2)} samples/frame)`);
 
 const { data, width, height } = nes.frame;
 const ppm = Buffer.alloc(15 + width * height * 3);

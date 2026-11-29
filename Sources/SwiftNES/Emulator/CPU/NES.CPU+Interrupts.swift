@@ -10,6 +10,12 @@ extension NES.CPU {
         irqPending = true
     }
     
+    // MARK: - Interrupt Polling
+
+    internal var hasPendingIRQ: Bool {
+        irqPending || (apuIRQPending?() ?? false) || (memoryManager.cartridge?.mapper.irqPending ?? false)
+    }
+
     // MARK: - Interrupt Implementations
     
     internal func handleNMI() {

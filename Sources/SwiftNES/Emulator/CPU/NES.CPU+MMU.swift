@@ -15,6 +15,8 @@ extension NES.CPU {
         var handleOAMDMA: ((UInt8) -> Void)?
         var readController: ((_ player: NES.Controller.Player) -> UInt8)?
         var writeController: ((_ value: UInt8) -> Void)?
+        var readAPUStatus: ((_ openBus: UInt8) -> UInt8)?
+        var writeAPURegister: ((_ value: UInt8, _ address: UInt16) -> Void)?
         
         public init(
             internalRAM: NES.RandomAccessMemory = .init(),
@@ -23,7 +25,9 @@ extension NES.CPU {
             writePPURegister: ((_ value: UInt8, _ register: UInt8) -> Void)? = nil,
             handleOAMDMA: ((UInt8) -> Void)? = nil,
             readController: ((_ player: NES.Controller.Player) -> UInt8)? = nil,
-            writeController: ((_ value: UInt8) -> Void)? = nil
+            writeController: ((_ value: UInt8) -> Void)? = nil,
+            readAPUStatus: ((_ openBus: UInt8) -> UInt8)? = nil,
+            writeAPURegister: ((_ value: UInt8, _ address: UInt16) -> Void)? = nil
         ) {
             self.internalRAM = internalRAM
             self.cartridge = cartridge
@@ -32,6 +36,8 @@ extension NES.CPU {
             self.handleOAMDMA = handleOAMDMA
             self.readController = readController
             self.writeController = writeController
+            self.readAPUStatus = readAPUStatus
+            self.writeAPURegister = writeAPURegister
         }
         
         /// Accesses memory at the specified address and allows modification of the value.
@@ -59,9 +65,11 @@ extension NES.CPU {
                 let resolvedAddress = MemoryMap.resolvePpuRegister(address: address)
                 
                 return readPPURegister(resolvedAddress)
-            case 0x4000...0x4015:
-                // TODO: - Retrieve from APU registers
-                return 0; #warning("TODO: - Retrieve from APU registers")
+            case 0x4000...0x4014:
+                // Write-only APU and OAM DMA registers return open bus ($40 from high byte of address).
+                return 0x40
+            case 0x4015:
+                return readAPUStatus?(0x40) ?? 0
             case 0x4016, 0x4017:
                 guard let readController else {
                     NESLogger.error("Received read request to controller port, but no controller handlers were provided")
@@ -113,9 +121,8 @@ extension NES.CPU {
                 }
                 
                 writeController(value)
-            case 0x4000...0x4017:
-                // TODO: - Write to APU registers
-                break
+            case 0x4000...0x4013, 0x4015, 0x4017:
+                writeAPURegister?(value, address)
             case 0x4018...0x401F:
                 // APU and IO functionality that is normally disabled
                 break

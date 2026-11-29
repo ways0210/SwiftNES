@@ -16,6 +16,7 @@ enum Status: Int32 {
     case noCartridge = 1
     case invalidHeader = 2
     case invalidROM = 3
+    case unsupportedMapper = 4
 }
 
 private nonisolated(unsafe) var nes = NES()
@@ -27,6 +28,26 @@ private nonisolated(unsafe) let frameBuffer: UnsafeMutablePointer<UInt32> = {
     let buffer = UnsafeMutablePointer<UInt32>.allocate(capacity: NES.PPU.Frame.pixelCount)
     buffer.initialize(repeating: 0xFF00_0000, count: NES.PPU.Frame.pixelCount)
     return buffer
+}()
+
+/// Capacity of the reusable mono Float32 PCM transfer buffer (several frames
+/// at up to 96 kHz).
+private let audioBufferCapacity = 4096
+
+/// Mono Float32 PCM audio samples produced by the most recent `nes_step_frame`.
+private nonisolated(unsafe) let audioBuffer: UnsafeMutablePointer<Float> = {
+    let buffer = UnsafeMutablePointer<Float>.allocate(capacity: audioBufferCapacity)
+    buffer.initialize(repeating: 0, count: audioBufferCapacity)
+    return buffer
+}()
+
+private nonisolated(unsafe) var audioSampleCount: Int32 = 0
+private nonisolated(unsafe) var configuredSampleRate: Double = NES.APU.defaultSampleRate
+
+private nonisolated(unsafe) var scratchAudioSamples: [Float] = {
+    var samples: [Float] = []
+    samples.reserveCapacity(audioBufferCapacity)
+    return samples
 }()
 
 private func clearFrame() {
@@ -72,8 +93,12 @@ public func nesLoadROM(_ bytes: UnsafePointer<UInt8>?, _ count: Int32) -> Int32 
         // A fresh console rather than `load(cartridge:)`, so RAM, the PPU and
         // the held buttons from the previous game don't carry over.
         nes = NES(cartridge: cartridge)
+        nes.apu.configureAudio(sampleRate: configuredSampleRate)
         clearFrame()
+        audioSampleCount = 0
         return Status.ok.rawValue
+    } catch NESError.cartridge(.unsupportedMapper) {
+        return Status.unsupportedMapper.rawValue
     } catch {
         return Status.invalidHeader.rawValue
     }
@@ -91,13 +116,16 @@ private func trainerless(_ rom: [UInt8]) -> [UInt8] {
 @_cdecl("nes_unload")
 public func nesUnload() {
     nes = NES()
+    nes.apu.configureAudio(sampleRate: configuredSampleRate)
     clearFrame()
+    audioSampleCount = 0
 }
 
 @_expose(wasm, "nes_reset")
 @_cdecl("nes_reset")
 public func nesReset() {
     nes.reset()
+    audioSampleCount = 0
 }
 
 // MARK: - Running
@@ -114,8 +142,8 @@ public func nesSetButtons(_ playerOne: Int32, _ playerTwo: Int32) {
     )
 }
 
-/// Runs the console until the PPU finishes a frame, then copies it into the
-/// frame buffer.
+/// Runs the console until the PPU finishes a frame, then copies the video frame
+/// and drained APU audio samples into their transfer buffers.
 @_expose(wasm, "nes_step_frame")
 @_cdecl("nes_step_frame")
 public func nesStepFrame() -> Int32 {
@@ -123,6 +151,7 @@ public func nesStepFrame() -> Int32 {
     do {
         frame = try nes.stepFrame()
     } catch {
+        audioSampleCount = 0
         return Status.noCartridge.rawValue
     }
 
@@ -136,6 +165,16 @@ public func nesStepFrame() -> Int32 {
                 | ((pixel >> 16) & 0xFF)
         }
     }
+
+    nes.apu.drainAudioSamples(into: &scratchAudioSamples)
+    let copiedCount = min(scratchAudioSamples.count, audioBufferCapacity)
+    if copiedCount > 0 {
+        scratchAudioSamples.withUnsafeBufferPointer { source in
+            guard let baseAddress = source.baseAddress else { return }
+            audioBuffer.update(from: baseAddress, count: copiedCount)
+        }
+    }
+    audioSampleCount = Int32(copiedCount)
     return Status.ok.rawValue
 }
 
@@ -153,3 +192,28 @@ public func nesFrameWidth() -> Int32 { Int32(NES.PPU.Frame.width) }
 @_expose(wasm, "nes_frame_height")
 @_cdecl("nes_frame_height")
 public func nesFrameHeight() -> Int32 { Int32(NES.PPU.Frame.height) }
+
+// MARK: - Audio
+
+/// Configures the APU output sample rate in Hz (e.g. 44100 or 48000).
+@_expose(wasm, "nes_set_sample_rate")
+@_cdecl("nes_set_sample_rate")
+public func nesSetSampleRate(_ sampleRate: Int32) {
+    guard sampleRate > 0 else { return }
+    configuredSampleRate = Double(sampleRate)
+    nes.apu.configureAudio(sampleRate: configuredSampleRate)
+}
+
+/// The address of the mono Float32 PCM audio buffer for the most recent frame.
+@_expose(wasm, "nes_audio_buffer")
+@_cdecl("nes_audio_buffer")
+public func nesAudioBuffer() -> UnsafeMutableRawPointer {
+    UnsafeMutableRawPointer(audioBuffer)
+}
+
+/// The number of valid Float32 samples in `nes_audio_buffer()` from the last frame.
+@_expose(wasm, "nes_audio_sample_count")
+@_cdecl("nes_audio_sample_count")
+public func nesAudioSampleCount() -> Int32 {
+    audioSampleCount
+}

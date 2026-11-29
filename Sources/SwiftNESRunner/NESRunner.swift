@@ -18,12 +18,25 @@ public actor NESRunner {
     /// that could reorder rapid press/release events.
     public nonisolated let controllers = Inputs()
 
+    /// Lock-free SPSC ring buffer receiving mono PCM samples (`[-1.0, 1.0]`)
+    /// drained from the APU after each frame.
+    ///
+    /// Marked `nonisolated` so real-time audio render threads (such as
+    /// `AVAudioSourceNode`) can pull samples directly without awaiting this actor.
+    public nonisolated let audio = AudioBuffer()
+
     public init(cartridge: NES.Cartridge? = nil) {
         self.emulator = NES(cartridge: cartridge)
     }
 
     deinit {
         runningTask?.cancel()
+    }
+
+    /// Configures the emulator's output sample rate and clears any stale buffered audio.
+    public func configureAudio(sampleRate: Double) {
+        emulator.configureAudio(sampleRate: sampleRate)
+        audio.requestClear()
     }
 
     /// Swaps in a cartridge and resets the machine.
@@ -33,6 +46,7 @@ public actor NESRunner {
         guard runningTask == nil else { throw NESRunnerError.alreadyRunning }
 
         emulator.load(cartridge: cartridge)
+        audio.requestClear()
     }
 
     /// Stops any active emulation session and waits until the loop has exited.
@@ -41,6 +55,7 @@ public actor NESRunner {
 
         task.cancel()
         await task.value
+        audio.requestClear()
     }
 
     /// Starts emulation and returns a stream of completed frames.
@@ -62,6 +77,7 @@ public actor NESRunner {
         // prevents any other method from touching it until the task finishes.
         nonisolated(unsafe) let emulator = self.emulator
         let controllers = self.controllers
+        let audio = self.audio
         let frameDuration: Duration? = framesPerSecond > 0
             ? .seconds(1.0 / framesPerSecond)
             : nil
@@ -77,6 +93,8 @@ public actor NESRunner {
             var nextFrameDeadline = clock.now
             var totalCycles: UInt64 = 0
             var totalInstructions: UInt64 = 0
+            var audioScratch: [Float] = []
+            audioScratch.reserveCapacity(1024)
 
             var finishResult: NESRunResult?
             var thrownError: Error?
@@ -91,6 +109,13 @@ public actor NESRunner {
                         totalCycles: &totalCycles,
                         totalInstructions: &totalInstructions
                     )
+
+                    // Drain audio independently of the video stream so dropped
+                    // video frames under `.bufferingNewest(1)` never drop audio.
+                    emulator.apu.drainAudioSamples(into: &audioScratch)
+                    if !audioScratch.isEmpty {
+                        audio.write(audioScratch)
+                    }
 
                     switch output {
                     case let .frame(frame):

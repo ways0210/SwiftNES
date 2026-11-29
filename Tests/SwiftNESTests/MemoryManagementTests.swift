@@ -91,13 +91,12 @@ class MemoryManagementTests {
     func testRegionIsolation() {
         let nes = NES(cartridge: .init(mapper: NES.Cartridge.MapperTest()))
         let mmu = nes.cpu.memoryManager
-        // TODO: - Implement APU and IO + their memory mappings for this to pass
         
         // Write near region boundaries
         mmu.write(0x42, to: 0x1FFF) // End of RAM mirrors
         mmu.write(0x43, to: 0x2000) // Start of PPU registers
         mmu.write(0x44, to: 0x3FFF) // End of PPU registers
-        mmu.write(0x45, to: 0x4000) // Start of APU registers
+        mmu.write(0x45, to: 0x4000) // Start of APU registers (Pulse 1 control)
 
         // RAM keeps its value: none of the writes above leaked into it
         #expect(mmu.read(from: 0x1FFF) == 0x42)
@@ -105,9 +104,11 @@ class MemoryManagementTests {
         // The PPU write landed in PPUCTRL rather than anywhere else
         #expect(nes.ppu.registers.ctrl.rawValue == 0x43)
 
-        withKnownIssue("APU registers are not implemented; $4000-$4017 reads return 0") {
-            #expect(mmu.read(from: 0x4000) == 0x45)
-        }
+        // The APU write landed in Pulse 1 control ($4000 = 0x45 -> duty 1, volume 5)
+        #expect(nes.apu.pulse1.dutyMode == 1)
+        #expect(nes.apu.pulse1.envelope.volumeParameter == 5)
+        // Write-only APU registers ($4000-$4014) return open bus ($40) on read
+        #expect(mmu.read(from: 0x4000) == 0x40)
     }
     
     // MARK: - PPU Register Mapping
@@ -157,15 +158,27 @@ class MemoryManagementTests {
         let nes = NES(cartridge: .init(mapper: NES.Cartridge.MapperTest()))
         let mmu = nes.cpu.memoryManager
         
-        // TODO: - Add all APU registers
-        mmu.write(0x42, to: 0x4000) // Pulse 1 duty
-        mmu.write(0x43, to: 0x4001) // Pulse 1 sweep
-        // ... etc
+        mmu.write(0x42, to: 0x4000) // Pulse 1 control: duty 1, no halt, decay period 2
+        mmu.write(0x43, to: 0x4001) // Pulse 1 sweep: disabled, period 4, shift 3
 
-        withKnownIssue("APU is a stub; $4000-$4017 reads return 0") {
-            #expect(mmu.read(from: 0x4000) == 0x42)
-            #expect(mmu.read(from: 0x4001) == 0x43)
-        }
+        // Write-only registers must be verified via APU state; reads return open bus ($40)
+        #expect(nes.apu.pulse1.dutyMode == 1)
+        #expect(nes.apu.pulse1.lengthCounter.halt == false)
+        #expect(nes.apu.pulse1.envelope.constantVolume == false)
+        #expect(nes.apu.pulse1.envelope.volumeParameter == 2)
+        #expect(nes.apu.pulse1.sweep.enabled == false)
+        #expect(nes.apu.pulse1.sweep.period == 4)
+        #expect(nes.apu.pulse1.sweep.negate == false)
+        #expect(nes.apu.pulse1.sweep.shift == 3)
+
+        #expect(mmu.read(from: 0x4000) == 0x40)
+        #expect(mmu.read(from: 0x4001) == 0x40)
+        #expect(mmu.read(from: 0x4014) == 0x40)
+
+        // $4015 is readable and reports active channel status
+        mmu.write(0x01, to: 0x4015) // Enable Pulse 1
+        mmu.write(0x08, to: 0x4003) // Load Pulse 1 length counter
+        #expect(mmu.read(from: 0x4015) == 0x01)
     }
     
     // MARK: - IO Register Mapping

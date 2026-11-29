@@ -2,6 +2,7 @@ extension NES {
     public class CPU {
         var irqPending: Bool
         var nmiPending: Bool
+        var apuIRQPending: (() -> Bool)?
         var registers: Registers
         var lastInstruction: UInt8 = 0
         public internal(set) var memoryManager: MMU
@@ -128,13 +129,18 @@ extension NES {
             
             if nmiPending {
                 handleNMI()
-            } else if irqPending || (memoryManager.cartridge?.mapper.irqPending ?? false) {
+            } else if hasPendingIRQ {
                 handleIRQ()
             }
             
             lastInstruction = opcode
 
             return UInt16(clockCycleCount &- startingClockCycleCount)
+        }
+
+        /// Bills DMC DMA stall cycles onto the CPU's cycle counter.
+        func addDMACycles(_ cycles: UInt16) {
+            clockCycleCount &+= UInt64(cycles)
         }
         
         public func reset() {
