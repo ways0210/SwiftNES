@@ -12,3 +12,8 @@ DerivedData/
 
 # macOS
 .DS_Store
+# WebAssembly build (Wasm/build.sh writes it)
+Web/swiftnes.wasm
+
+# ROMs for local testing. Never commit commercial ROMs.
+Web/local/

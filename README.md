@@ -163,6 +163,45 @@ NESLogger.handler = { level, message in
 }
 ```
 
+## WebAssembly (browser)
+
+`Web/` runs the core in the browser: players open or drop their own `.nes` file (it never leaves their browser), or play the bundled [BrickBreaker](https://github.com/AleffCorrea/BrickBreaker) by Aleff Correa (MIT, see `Web/roms/brickbreaker.LICENSE.txt`). Keyboard, gamepads (two players) and on-screen touch controls all work. There's no sound until the APU is implemented.
+
+### Building
+
+Xcode's Swift can't target WebAssembly, so this needs the swift.org toolchain plus the Wasm Swift SDK of the **same** version (6.4.3 here):
+
+1. Install the toolchain for your user (no `sudo`), from https://www.swift.org/install/macos/: `installer -pkg swift-6.4.3-RELEASE-osx.pkg -target CurrentUserHomeDirectory`. It goes in `~/Library/Developer/Toolchains`, and Xcode keeps using its own unless you pick it in **Xcode → Toolchains**.
+2. Install the SDK with that toolchain's `swift`, using the URL and checksum from swift.org's "Swift SDK for WebAssembly" instructions: `~/Library/Developer/Toolchains/swift-6.4.3-RELEASE.xctoolchain/usr/bin/swift sdk install <url> --checksum <sha256>`.
+3. Run `Wasm/build.sh`. It writes `Web/swiftnes.wasm` (about 5.7 MB, 1.7 MB gzipped; gitignored). If `wasm-opt` from binaryen is installed, it shrinks the module further. Set `SWIFT_VERSION` to build with a different toolchain/SDK pair.
+
+The module is a WASI *reactor*: the page calls `_initialize` once and then the `nes_*` exports, one `nes_step_frame` per `requestAnimationFrame` tick at 60 Hz. The core runs about 3× faster than real time in Chrome on Apple silicon (5 ms a frame). `Web/swiftnes.js` supplies the few WASI imports the Swift runtime needs, so there are no JavaScript dependencies.
+
+### Running
+
+Serve `Web/` over HTTP (browsers won't load modules or Wasm from `file://`):
+
+```sh
+python3 -m http.server 8642 --directory Web
+```
+
+Then open http://127.0.0.1:8642. `node Web/test/smoke.mjs <rom.nes> [frames]` runs a ROM headlessly, reports the frame rate, and saves the last frame as a PPM. Put ROMs for local testing in `Web/local/`, which is gitignored; never commit commercial ROMs.
+
+### Embedding
+
+`Web/swiftnes.js` has no DOM code, so another page can drive the core directly:
+
+```js
+import { SwiftNES, Button } from './swiftnes.js';
+
+const nes = await SwiftNES.create();           // loads ./swiftnes.wasm next to the module
+nes.loadROM(new Uint8Array(await file.arrayBuffer()));
+nes.setButtons(Button.A | Button.RIGHT);       // player one; a second argument is player two
+context.putImageData(nes.stepFrame(), 0, 0);   // an ImageData over the core's 256×240 buffer
+```
+
+`loadROM` throws `ROMError` for files it can't read. If the core hits a `fatalError`, calls throw `CrashError` with Swift's message, and a new `SwiftNES` is needed. Only mapper 0 (NROM) is wired up so far: `NES.Cartridge(bytes:)` always builds `Mapper0`, so `parseHeader(bytes).mapper` lets a page warn about other cartridges.
+
 ## Project Structure
 
 - Sources/SwiftNES/ — Pure synchronous emulator core
@@ -172,6 +211,8 @@ NESLogger.handler = { level, message in
   - Helpers/
   - Managers/
 - Sources/SwiftNESRunner/ — Async `Task` + `ContinuousClock` runner and `Atomic` input bridge
+- Wasm/ — Separate package that builds the core as a WebAssembly module with a C ABI (`Sources/SwiftNESWasm/Exports.swift`)
+- Web/ — Browser frontend for that module (plain HTML, CSS and JavaScript; no build step)
 
 ## Contributing
 

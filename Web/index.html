@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>SwiftNES</title>
+    <meta name="description" content="An NES emulator written in Swift, running in your browser as WebAssembly." />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="modulepreload" href="swiftnes.js" />
+    <link rel="preload" href="swiftnes.wasm" as="fetch" type="application/wasm" crossorigin />
+  </head>
+  <body>
+    <main>
+      <header class="masthead">
+        <h1>SwiftNES</h1>
+        <p>An NES emulator written in Swift, compiled to WebAssembly.</p>
+      </header>
+
+      <section class="console" aria-label="Emulator">
+        <div class="screen" id="screen">
+          <canvas id="canvas" width="256" height="240" tabindex="0" aria-label="Game screen"></canvas>
+          <div class="overlay" id="overlay" role="status" aria-live="polite">
+            <p class="overlay-title" id="overlay-title">Loading the emulator…</p>
+            <p class="overlay-detail" id="overlay-detail"></p>
+            <div class="overlay-actions" id="overlay-actions" hidden>
+              <button type="button" class="primary" data-action="demo">Play BrickBreaker</button>
+              <button type="button" data-action="open">Open a ROM…</button>
+            </div>
+            <div class="overlay-actions" id="crash-actions" hidden>
+              <button type="button" class="primary" data-action="restart">Restart the emulator</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="toolbar" role="toolbar" aria-label="Emulator controls">
+          <button type="button" data-action="open">Open ROM…</button>
+          <button type="button" data-action="demo">BrickBreaker</button>
+          <span class="spacer"></span>
+          <button type="button" data-action="pause" aria-pressed="false" disabled>Pause</button>
+          <button type="button" data-action="reset" disabled>Reset</button>
+          <button type="button" data-action="fullscreen" aria-label="Full screen">⛶</button>
+        </div>
+        <p class="now-playing" id="now-playing"></p>
+        <input type="file" id="file" accept=".nes,application/x-nes-rom" hidden />
+      </section>
+
+      <section class="touch" id="touch" aria-hidden="true">
+        <div class="dpad">
+          <span data-buttons="up left"></span><span data-buttons="up">▲</span><span data-buttons="up right"></span>
+          <span data-buttons="left">◀</span><span></span><span data-buttons="right">▶</span>
+          <span data-buttons="down left"></span><span data-buttons="down">▼</span><span data-buttons="down right"></span>
+        </div>
+        <div class="meta-buttons">
+          <span data-buttons="select">Select</span>
+          <span data-buttons="start">Start</span>
+        </div>
+        <div class="face-buttons">
+          <span data-buttons="b">B</span>
+          <span data-buttons="a">A</span>
+        </div>
+      </section>
+
+      <section class="help">
+        <h2>Controls</h2>
+        <dl class="keys">
+          <div><dt><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>D-pad</dd></div>
+          <div><dt><kbd>X</kbd> or <kbd>K</kbd></dt><dd>A</dd></div>
+          <div><dt><kbd>Z</kbd> or <kbd>J</kbd></dt><dd>B</dd></div>
+          <div><dt><kbd>Enter</kbd></dt><dd>Start</dd></div>
+          <div><dt><kbd>Shift</kbd> or <kbd>Backspace</kbd></dt><dd>Select</dd></div>
+          <div><dt><kbd>P</kbd></dt><dd>Pause</dd></div>
+        </dl>
+        <p>Gamepads work too: the first one is player 1, the second player 2.</p>
+
+        <h2>ROMs</h2>
+        <p>
+          Open or drop an iNES (<code>.nes</code>) file. It stays in your browser: nothing is uploaded.
+          SwiftNES only supports mapper 0 (NROM) cartridges so far, like <i>Donkey Kong</i>,
+          <i>Super Mario Bros.</i>, and <i>Balloon Fight</i>, and has no sound yet.
+        </p>
+        <p class="credits">
+          <a href="https://github.com/AleffCorrea/BrickBreaker">BrickBreaker</a> is by Aleff Correa,
+          included under the <a href="roms/brickbreaker.LICENSE.txt">MIT License</a>.
+          <a href="https://github.com/mazjap/SwiftNES">SwiftNES on GitHub</a>.
+        </p>
+      </section>
+    </main>
+
+    <div class="drop-target" id="drop-target" hidden><p>Drop a .nes file to play it</p></div>
+
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
