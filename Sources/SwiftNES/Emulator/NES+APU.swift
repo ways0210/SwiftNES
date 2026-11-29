@@ -70,6 +70,11 @@ extension NES {
         /// Total CPU cycles stepped since power-on (used for even/odd APU clock parity).
         private(set) var cpuCycleCount: UInt64 = 0
 
+        /// Cached packed channel-output key and non-linear mixed sample so `Mixer.mix`
+        /// is skipped on the ~95%+ of CPU cycles where channel outputs are unchanged.
+        private var cachedMixKey: UInt32 = 0
+        private var cachedMixedSample: Float = 0.0
+
         /// Open-bus value reflected in bit 5 of `$4015` reads.
         static let openBusBit5Mask: UInt8 = 0x20
 
@@ -227,14 +232,23 @@ extension NES {
 
             updateIRQLine()
 
-            let p1: UInt8 = enabledChannels.contains(.pulse1) ? pulse1.output : 0
-            let p2: UInt8 = enabledChannels.contains(.pulse2) ? pulse2.output : 0
-            let t: UInt8 = enabledChannels.contains(.triangle) ? triangle.output : 0
-            let n: UInt8 = enabledChannels.contains(.noise) ? noise.output : 0
-            let d: UInt8 = enabledChannels.contains(.dmc) ? dmc.outputLevel : 0
+            let mask = enabledChannels.rawValue
+            let p1: UInt8 = (mask & 0x01) != 0 ? pulse1.output : 0
+            let p2: UInt8 = (mask & 0x02) != 0 ? pulse2.output : 0
+            let t: UInt8 = (mask & 0x04) != 0 ? triangle.output : 0
+            let n: UInt8 = (mask & 0x08) != 0 ? noise.output : 0
+            let d: UInt8 = (mask & 0x10) != 0 ? dmc.outputLevel : 0
 
-            let mixed = Mixer.mix(pulse1: p1, pulse2: p2, triangle: t, noise: n, dmc: d)
-            resampler.pushCycleSample(mixed)
+            let mixKey = UInt32(p1)
+                | (UInt32(p2) << 4)
+                | (UInt32(t) << 8)
+                | (UInt32(n) << 12)
+                | (UInt32(d) << 16)
+            if mixKey != cachedMixKey {
+                cachedMixKey = mixKey
+                cachedMixedSample = Mixer.mix(pulse1: p1, pulse2: p2, triangle: t, noise: n, dmc: d)
+            }
+            resampler.pushCycleSample(cachedMixedSample)
 
             cpuCycleCount &+= 1
         }
@@ -249,6 +263,8 @@ extension NES {
             frameCounter.powerOn()
             resampler.reset()
             cpuCycleCount = 0
+            cachedMixKey = 0
+            cachedMixedSample = 0.0
             irqAsserted = false
         }
 

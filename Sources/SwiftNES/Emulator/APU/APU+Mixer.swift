@@ -25,6 +25,10 @@ extension NES.APU {
             return pulseTable[clamped]
         }
 
+        private static let invTriangleWeight: Double = 1.0 / 8227.0
+        private static let invNoiseWeight: Double = 1.0 / 12241.0
+        private static let invDMCWeight: Double = 1.0 / 22638.0
+
         /// Returns the non-linear mixed output for the triangle, noise, and DMC channels.
         ///
         /// Uses the exact NESDev non-linear formula:
@@ -33,9 +37,9 @@ extension NES.APU {
             if triangle == 0 && noise == 0 && dmc == 0 {
                 return 0.0
             }
-            let denom = Double(triangle) / 8227.0
-                + Double(noise) / 12241.0
-                + Double(dmc) / 22638.0
+            let denom = Double(triangle) * invTriangleWeight
+                + Double(noise) * invNoiseWeight
+                + Double(dmc) * invDMCWeight
             guard denom > 0.0 else { return 0.0 }
             return Float(159.79 / ((1.0 / denom) + 100.0))
         }

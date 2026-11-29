@@ -25,6 +25,15 @@ extension NES.APU {
             [1, 0, 0, 1, 1, 1, 1, 1]
         ]
 
+        /// Bitmask form of `dutyTable` for branchless, zero-bounds-check hot-path lookup:
+        /// bit `dutyStep` is set iff `dutyTable[dutyMode][dutyStep] == 1`.
+        private static let dutyMasks: (UInt8, UInt8, UInt8, UInt8) = (
+            0b0000_0010, // 0 1 0 0 0 0 0 0
+            0b0000_0110, // 0 1 1 0 0 0 0 0
+            0b0001_1110, // 0 1 1 1 1 0 0 0
+            0b1111_1001  // 1 0 0 1 1 1 1 1
+        )
+
         /// Which pulse channel instance this represents (`.one` or `.two`).
         let channel: Channel
 
@@ -136,8 +145,18 @@ extension NES.APU {
         /// duty sequence step is `0`.
         var output: UInt8 {
             guard lengthCounter.isActive,
-                  !sweep.isMuting(currentPeriod: timerPeriod),
-                  Self.dutyTable[Int(dutyMode)][Int(dutyStep)] != 0 else {
+                  !sweep.isMuting(currentPeriod: timerPeriod) else {
+                return 0
+            }
+
+            let mask: UInt8 = switch dutyMode {
+            case 0: Self.dutyMasks.0
+            case 1: Self.dutyMasks.1
+            case 2: Self.dutyMasks.2
+            default: Self.dutyMasks.3
+            }
+
+            guard ((mask >> dutyStep) & 1) != 0 else {
                 return 0
             }
             return envelope.output
