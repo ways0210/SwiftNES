@@ -128,7 +128,7 @@ extension NES {
             
             if nmiPending {
                 handleNMI()
-            } else if irqPending {
+            } else if irqPending || (memoryManager.cartridge?.mapper.irqPending ?? false) {
                 handleIRQ()
             }
             

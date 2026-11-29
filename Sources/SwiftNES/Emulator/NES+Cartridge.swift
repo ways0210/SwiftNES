@@ -121,6 +121,12 @@ extension NES.Cartridge {
                 characterMemory: characterMemory,
                 mirroringMode: mirroringMode
             )
+        case 4:
+            mapper = Mapper4(
+                programMemory: programMemory,
+                characterMemory: characterMemory,
+                mirroringMode: mirroringMode
+            )
         case 7:
             mapper = Mapper7(
                 programMemory: programMemory,

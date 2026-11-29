@@ -44,24 +44,44 @@ extension NES.PPU {
         /// buffer with the corresponding nametable data.
         var data: UInt8 {
             mutating get {
-                let memoryValue = memoryManager.read(from: currentVramAddress)
-                
-                // Increment before any potential read buffering
-                incrementDataAddress()
-                
-                if currentVramAddress < 0x3F00 { // Not palette data - return last buffered value, store new value in buffer
-                    let bufferedValue = ppuDataReadBuffer
-                    ppuDataReadBuffer = memoryValue
-                    return bufferedValue
-                } else { // Palette data - return new value, but also store in buffer
-                    // Mirror palette addresses 3F00-3FFF to 2F00-2FFF for the buffer
-                    ppuDataReadBuffer = memoryManager.read(from: 0x2000 | (currentVramAddress & 0x0FFF))
-                    return memoryValue
-                }
+                readData(notifyAddressBus: true)
             }
             set {
-                memoryManager.write(newValue, to: currentVramAddress)
-                incrementDataAddress()
+                writeData(newValue, notifyAddressBus: true)
+            }
+        }
+
+        private mutating func readData(notifyAddressBus: Bool) -> UInt8 {
+            if notifyAddressBus {
+                memoryManager.notifyAddressBus(currentVramAddress)
+            }
+            let memoryValue = memoryManager.read(from: currentVramAddress)
+            
+            // Increment before any potential read buffering
+            incrementDataAddress()
+            if notifyAddressBus {
+                memoryManager.notifyAddressBus(currentVramAddress)
+            }
+            
+            if currentVramAddress < 0x3F00 { // Not palette data - return last buffered value, store new value in buffer
+                let bufferedValue = ppuDataReadBuffer
+                ppuDataReadBuffer = memoryValue
+                return bufferedValue
+            } else { // Palette data - return new value, but also store in buffer
+                // Mirror palette addresses 3F00-3FFF to 2F00-2FFF for the buffer
+                ppuDataReadBuffer = memoryManager.read(from: 0x2000 | (currentVramAddress & 0x0FFF))
+                return memoryValue
+            }
+        }
+
+        private mutating func writeData(_ newValue: UInt8, notifyAddressBus: Bool) {
+            if notifyAddressBus {
+                memoryManager.notifyAddressBus(currentVramAddress)
+            }
+            memoryManager.write(newValue, to: currentVramAddress)
+            incrementDataAddress()
+            if notifyAddressBus {
+                memoryManager.notifyAddressBus(currentVramAddress)
             }
         }
         
@@ -128,7 +148,7 @@ extension NES.PPU.Registers {
         currentVramAddress = (currentVramAddress + ctrl.vramAddressIncrement) & 0x3FFF
     }
     
-    mutating func read(from register: UInt8) -> UInt8 {
+    mutating func read(from register: UInt8, isRenderingActive: Bool = false) -> UInt8 {
         let value = {
             switch register {
                 // Write-only registers return last data bus value
@@ -141,7 +161,7 @@ extension NES.PPU.Registers {
             case 0x04:
                 return oamData
             case 0x07:
-                return data
+                return readData(notifyAddressBus: !isRenderingActive)
             default:
                 fatalError("Read request to non-existent PPU Register: \(register.hexString(uppercase: false))")
             }
@@ -151,7 +171,7 @@ extension NES.PPU.Registers {
         return value
     }
     
-    mutating func write(_ value: UInt8, to register: UInt8) {
+    mutating func write(_ value: UInt8, to register: UInt8, isRenderingActive: Bool = false) {
         lastDataBusValue = value
         
         switch register {
@@ -186,13 +206,16 @@ extension NES.PPU.Registers {
                 // Second write (low byte)
                 tempVramAddress = (tempVramAddress & 0xFF00) | UInt16(value)
                 currentVramAddress = tempVramAddress // Copy temp to current on second write
+                if !isRenderingActive {
+                    memoryManager.notifyAddressBus(currentVramAddress)
+                }
             } else {
                 // First write (high byte)
                 tempVramAddress = (tempVramAddress & 0x00FF) | (UInt16(value & 0x3F) << 8) // Set high byte, clear unused bits
             }
             
             writeToggle.toggle()
-        case 0x07: data = value
+        case 0x07: writeData(value, notifyAddressBus: !isRenderingActive)
         default: fatalError("Write request to non-existent PPU Register: \(register.hexString(uppercase: false))")
         }
     }

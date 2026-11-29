@@ -14,11 +14,17 @@ extension NES.PPU {
         var oamRam: [UInt8] = []
         var paletteRam: [UInt8] = []
         var cartridge: NES.Cartridge?
+        var ppuCycle: UInt64 = 0
         
         init() {
             vram = [UInt8](repeating: 0, count: Size.nametable)
             oamRam = [UInt8](repeating: 0, count: Size.spriteRAM)
             paletteRam = [UInt8](repeating: 0, count: Size.paletteRAM)
+        }
+
+        @inline(__always)
+        func notifyAddressBus(_ address: UInt16) {
+            cartridge?.mapper.ppuAddressChanged(address & 0x3FFF, ppuCycle: ppuCycle)
         }
 
         func reset(cartridge: NES.Cartridge?) {

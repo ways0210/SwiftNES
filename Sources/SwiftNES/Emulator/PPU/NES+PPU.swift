@@ -117,7 +117,11 @@ extension NES {
             }
             
             if scanline == 261 {
-                runBackgroundPrefetch()
+                if cycle >= 1 && cycle <= 256 {
+                    notifyPreRenderBackgroundBus()
+                } else {
+                    runBackgroundPrefetch()
+                }
             }
             
             // Start of VBlank (scanline 241)
@@ -139,6 +143,7 @@ extension NES {
             pollNMILine()
             
             // Advance PPU state
+            memoryManager.ppuCycle &+= 1
             cycle += 1
             
             // On odd frames with rendering enabled the pre-render scanline runs one
@@ -179,6 +184,7 @@ extension NES {
             registers.reset()
             registers.status = .init(rawValue: 0)
             memoryManager.reset(cartridge: cartridge)
+            memoryManager.notifyAddressBus(0x0000)
             
             // Frame sequencing
             cycle = 0
@@ -207,7 +213,7 @@ extension NES {
             case 0x02: // PPUSTATUS
                 return readStatus()
             default:
-                return registers.read(from: register)
+                return registers.read(from: register, isRenderingActive: isRenderingActive)
             }
         }
         
@@ -219,12 +225,18 @@ extension NES {
             default: 0
             }
             
-            let isRenderingActive = (scanline >= 0 && scanline < 240) && (registers.mask.contains(.showBackground) || registers.mask.contains(.showSprites))
+            let wasRenderingActive = isRenderingActive
             
-            registers.write(value, to: register)
+            registers.write(value, to: register, isRenderingActive: wasRenderingActive)
+            
+            // When PPUMASK disables rendering on a rendering scanline, the PPU immediately
+            // releases the external address bus back to `v` (`currentVramAddress`).
+            if register == 0x01 && wasRenderingActive && !isRenderingEnabled {
+                memoryManager.notifyAddressBus(registers.currentVramAddress)
+            }
             
             // Handle mid-frame register effects
-            guard isRenderingActive else { return }
+            guard wasRenderingActive else { return }
             
             switch register {
             case 0x00: // PPUCTRL
@@ -268,6 +280,14 @@ extension NES {
         /// an error condition.
         private var isRenderingScanline: Bool {
             (scanline >= 0 && scanline < 240) || scanline == 261
+        }
+
+        private var isRenderingEnabled: Bool {
+            registers.mask.contains(.showBackground) || registers.mask.contains(.showSprites)
+        }
+
+        private var isRenderingActive: Bool {
+            isRenderingScanline && isRenderingEnabled
         }
         
         private func colorFromPaletteIndex(_ index: UInt8) -> UInt32 {
@@ -373,10 +393,27 @@ extension NES {
                 // consumes the bytes, but they are real bus activity — mappers that
                 // watch PPU reads (MMC5, and MMC3's A12 counter) can see them, so
                 // they have to happen even though they feed nothing here.
-                guard registers.mask.contains(.showBackground)
-                        || registers.mask.contains(.showSprites) else { return }
+                guard isRenderingEnabled else { return }
                 
-                _ = memoryManager.read(from: 0x2000 | (registers.currentVramAddress & 0x0FFF))
+                let ntAddr = 0x2000 | (registers.currentVramAddress & 0x0FFF)
+                memoryManager.notifyAddressBus(ntAddr)
+                _ = memoryManager.read(from: ntAddr)
+            }
+        }
+
+        /// Mirrors the address bus activity of background fetches during cycles 1–256 of
+        /// the pre-render scanline (261), where no pixels are drawn but the PPU still drives
+        /// nametable and background pattern addresses onto the bus.
+        private func notifyPreRenderBackgroundBus() {
+            guard isRenderingEnabled else { return }
+
+            switch cycle & 0x7 {
+            case 2, 4:
+                memoryManager.notifyAddressBus(0x2000 | (registers.currentVramAddress & 0x0FFF))
+            case 6, 0:
+                memoryManager.notifyAddressBus(registers.ctrl.backgroundPatternTableBaseAddress)
+            default:
+                break
             }
         }
         
@@ -389,8 +426,7 @@ extension NES {
             // The fetch machinery runs whenever rendering is enabled, not only when
             // the background is being displayed — with the background hidden the
             // pixels are suppressed at output time, but the reads still happen.
-            guard registers.mask.contains(.showBackground)
-                    || registers.mask.contains(.showSprites) else { return }
+            guard isRenderingEnabled else { return }
             
             // Get exact cycle within the 8-cycle sequence
             let fetchCycle = cycle & 0x7
@@ -400,10 +436,12 @@ extension NES {
             switch fetchCycle {
             case 2: // Second cycle of nametable fetch - data becomes available
                 let nametableAddr = 0x2000 | (registers.currentVramAddress & 0x0FFF)
+                memoryManager.notifyAddressBus(nametableAddr)
                 bgFetchState.nametableByte = memoryManager.read(from: nametableAddr)
             case 4: // Second cycle of attribute fetch - data becomes available
                 let v = registers.currentVramAddress
                 let attributeAddr = 0x23C0 | (v & 0x0C00) | ((v >> 4) & 0x38) | ((v >> 2) & 0x07)
+                memoryManager.notifyAddressBus(attributeAddr)
                 bgFetchState.attributeByte = memoryManager.read(from: attributeAddr)
                 
                 // Calculate attribute bits
@@ -411,9 +449,11 @@ extension NES {
                 bgFetchState.tileAttribute = (bgFetchState.attributeByte >> shift) & 0x3
             case 6: // Second cycle of pattern low byte fetch - data becomes available
                 let patternAddr = registers.ctrl.backgroundPatternTableBaseAddress | (UInt16(bgFetchState.nametableByte) << 4) | ((registers.currentVramAddress >> 12) & 7)
+                memoryManager.notifyAddressBus(patternAddr)
                 bgFetchState.patternLowByte = memoryManager.read(from: patternAddr)
             case 0: // Second cycle of pattern high byte (cycle 8/0) - data becomes available
                 let patternAddr = registers.ctrl.backgroundPatternTableBaseAddress | (UInt16(bgFetchState.nametableByte) << 4) | ((registers.currentVramAddress >> 12) & 7) | 8
+                memoryManager.notifyAddressBus(patternAddr)
                 bgFetchState.patternHighByte = memoryManager.read(from: patternAddr)
                 
                 // Load shift registers at end of sequence
@@ -770,7 +810,7 @@ extension NES {
         /// the caller now checks `isRenderingScanline` and this stays as a plain
         /// early return for anyone calling it directly.
         private func updateSpriteEvaluation() {
-            guard isRenderingScanline else { return }
+            guard isRenderingScanline, isRenderingEnabled else { return }
             
             if cycle == 257 {
                 // Start of sprite evaluation for next scanline
@@ -801,8 +841,9 @@ extension NES {
         
         /// Performs the sprite data fetching for the current cycle
         private func fetchSpriteData() {
-            // Skip if sprites are disabled
-            guard registers.mask.contains(.showSprites) else { return }
+            // Hardware runs sprite tile fetches whenever rendering is enabled
+            // (even if sprite pixels are masked out at output time).
+            guard isRenderingEnabled else { return }
             
             // Calculate which sprite is being fetched and which operation within that sprite's fetch
             let spriteIndex = (cycle - 257) / 8
@@ -852,18 +893,33 @@ extension NES {
                         let patternTableAddress: UInt16 = registers.ctrl.contains(.spritePatternTableAddress) ? 0x1000 : 0x0000
                         spriteFetchState.patternTableAddress = patternTableAddress + UInt16(sprite.tile) * 16 + UInt16(spriteRow)
                     }
+                } else {
+                    // Empty secondary OAM slots contain $FF on hardware.
+                    // In 8x16 mode, tile $FF has bit 0 set -> pattern table $1000;
+                    // in 8x8 mode, the configured sprite pattern table is fetched.
+                    let dummyBase: UInt16 = (registers.ctrl.contains(.spriteSize)
+                        || registers.ctrl.contains(.spritePatternTableAddress))
+                        ? 0x1000
+                        : 0x0000
+                    spriteFetchState.patternTableAddress = dummyBase | 0x0FF0
                 }
+
+            case 1, 3: // Garbage nametable fetches on cycles 2 and 4 of each sprite slot
+                memoryManager.notifyAddressBus(0x2000 | (registers.currentVramAddress & 0x0FFF))
                 
             case 5: // Sixth cycle - Pattern table low byte fetch completes
+                memoryManager.notifyAddressBus(spriteFetchState.patternTableAddress)
                 // Read the low byte of the pattern
                 if spriteIndex < secondaryOAM.sprites.count {
                     spriteFetchState.patternLowByte = memoryManager.read(from: spriteFetchState.patternTableAddress)
                 }
                 
             case 7: // Eighth cycle - Pattern table high byte fetch completes, load to sprite shift registers
+                let highAddr = spriteFetchState.patternTableAddress &+ 8
+                memoryManager.notifyAddressBus(highAddr)
                 // Read the high byte of the pattern
                 if spriteIndex < secondaryOAM.sprites.count {
-                    spriteFetchState.patternHighByte = memoryManager.read(from: spriteFetchState.patternTableAddress + 8)
+                    spriteFetchState.patternHighByte = memoryManager.read(from: highAddr)
                     
                     // Store the completed sprite data in our sprite data array
                     spriteData[spriteIndex] = SpriteData(
@@ -877,9 +933,7 @@ extension NES {
                 }
                 
             default:
-                // Cycles 1-4 and 6 cover the garbage nametable/attribute fetches
-                // and the first half of the pattern reads. The PPU discards all
-                // of it, so there is nothing to model.
+                // Cycles 2, 4, and 6 are the first half of each 2-cycle fetch.
                 break
             }
         }

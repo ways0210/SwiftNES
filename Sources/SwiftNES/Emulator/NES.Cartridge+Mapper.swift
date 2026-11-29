@@ -15,12 +15,28 @@ public protocol Mapper: Memory {
     var prgEnd: UInt16 { get }
     
     var mirroringMode: NametableMirroring { get }
+    
+    /// Whether the mapper is currently asserting the CPU's level-triggered IRQ line.
+    var irqPending: Bool { get }
+    
+    /// Observes a 14-bit address placed on the PPU address bus.
+    /// Mappers with PPU-driven counters (such as MMC3's A12 scanline counter)
+    /// monitor address transitions here.
+    ///
+    /// - Parameters:
+    ///   - address: The 14-bit PPU address (`0x0000...0x3FFF`) on the bus.
+    ///   - ppuCycle: Monotonically increasing PPU dot counter.
+    func ppuAddressChanged(_ address: UInt16, ppuCycle: UInt64)
 }
 
 extension Mapper {
     var prgSize: UInt16 {
         prgEnd - prgStart + 1
     }
+    
+    public var irqPending: Bool { false }
+    
+    public func ppuAddressChanged(_ address: UInt16, ppuCycle: UInt64) {}
 }
 
 extension NES.Cartridge {

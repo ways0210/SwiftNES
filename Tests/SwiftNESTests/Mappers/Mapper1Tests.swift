@@ -676,10 +676,10 @@ struct Mapper1Tests {
 
     @Test("iNES parser throws unsupportedMapper for clean iNES 1.0 and NES 2.0 unsupported mapper IDs")
     func testINESUnsupportedMapperIDs() {
-        // Clean iNES 1.0 lower nibble: Mapper 4 (MMC3)
-        let rom4 = Self.makeINESImage(mapper: 4, prgBanks16KB: 2, chrBanks8KB: 1)
-        #expect(throws: NESError.cartridge(.unsupportedMapper(4))) {
-            _ = try NES.Cartridge(bytes: rom4)
+        // Clean iNES 1.0 lower nibble: Mapper 5 (MMC5)
+        let rom5 = Self.makeINESImage(mapper: 5, prgBanks16KB: 2, chrBanks8KB: 1)
+        #expect(throws: NESError.cartridge(.unsupportedMapper(5))) {
+            _ = try NES.Cartridge(bytes: rom5)
         }
 
         // Clean iNES 1.0 upper + lower nibble: Mapper 66 (GxROM)
