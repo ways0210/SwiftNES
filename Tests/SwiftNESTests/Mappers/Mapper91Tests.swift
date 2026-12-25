@@ -105,8 +105,6 @@ struct Mapper91Tests {
         mapper.cpuClock()
         #expect(mapper.irqPending)
     }
-}
-
 
     @Test("NES 2.0 header selects Mapper 91 submapper 1")
     func nes2SubmapperParsing() throws {
@@ -125,3 +123,4 @@ struct Mapper91Tests {
         let mapper = cartridge.mapper as? NES.Cartridge.Mapper91
         #expect(mapper?.submapper == 1)
     }
+}
