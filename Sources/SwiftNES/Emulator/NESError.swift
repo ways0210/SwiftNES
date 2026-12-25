@@ -1,3 +1,5 @@
+import Foundation
+
 public enum NESError: Error, Equatable, Sendable {
     case cartridge(CartridgeError)
 }
