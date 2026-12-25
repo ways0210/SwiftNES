@@ -1,3 +1,54 @@
+/// A decoded NES Game Genie code. Addresses are CPU PRG-ROM addresses ($8000-$FFFF).
+public struct GameGenieCode: Sendable, Equatable {
+    public let address: UInt16
+    public let replacement: UInt8
+    public let compare: UInt8?
+
+    public init(address: UInt16, replacement: UInt8, compare: UInt8? = nil) {
+        precondition(address >= 0x8000, "Game Genie addresses must be in PRG-ROM space")
+        self.address = address
+        self.replacement = replacement
+        self.compare = compare
+    }
+
+    /// Decodes a standard 6- or 8-character NES Game Genie code.
+    public static func decode(_ code: String) -> GameGenieCode? {
+        let normalized = code.uppercased().filter { !$0.isWhitespace && $0 != "-" }
+        guard normalized.count == 6 || normalized.count == 8 else { return nil }
+
+        let alphabet = Array("APZLGITYEOXUKSVN")
+        var nibbles: [UInt16] = []
+        for character in normalized {
+            guard let index = alphabet.firstIndex(of: character) else { return nil }
+            nibbles.append(UInt16(index))
+        }
+
+        let n = nibbles
+        let address = UInt16(0x8000)
+            | ((n[3] & 7) << 12)
+            | ((n[5] & 7) << 8)
+            | ((n[4] & 8) << 8)
+            | ((n[2] & 7) << 4)
+            | ((n[1] & 8) << 4)
+            | (n[4] & 7)
+            | (n[3] & 8)
+
+        let last = n.count - 1
+        let replacement = UInt8(
+            ((n[1] & 7) << 4)
+            | ((n[0] & 8) << 4)
+            | (n[0] & 7)
+            | (n[last] & 8)
+        )
+
+        let compare: UInt8? = n.count == 8
+            ? UInt8(((n[7] & 7) << 4) | ((n[6] & 8) << 4) | (n[6] & 7) | (n[5] & 8))
+            : nil
+
+        return GameGenieCode(address: address, replacement: replacement, compare: compare)
+    }
+}
+
 extension NES.CPU {
     public typealias MMU = MemoryManagementUnit
     
@@ -51,6 +102,11 @@ extension NES.CPU {
             write(value, to: address)
         }
         
+        /// Replaces the active Game Genie codes without modifying cartridge ROM data.
+        public func setGameGenieCodes(_ codes: [GameGenieCode]) {
+            gameGenieCodes = codes
+        }
+
         public func read(from address: UInt16) -> UInt8 {
             switch address {
             case 0x0000...0x1FFF:
@@ -87,7 +143,16 @@ extension NES.CPU {
                     return 0
                 }
                 
-                return cartridge.read(from: address)
+                let originalValue = cartridge.read(from: address)
+                guard address >= 0x8000 else { return originalValue }
+
+                for code in gameGenieCodes where code.address == address {
+                    if let compare = code.compare, compare != originalValue {
+                        continue
+                    }
+                    return code.replacement
+                }
+                return originalValue
             default:
                 // Switch's cases are exhaustive, but swift doesn't check for types that aren't enum, tuple, or the specific Bool struct (https://forums.swift.org/t/switch-on-int-with-exhaustive-cases-still-needs-default/49548)
                                                                                           //        _______
