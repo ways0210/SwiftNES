@@ -169,11 +169,28 @@ extension NES.Cartridge {
                 prgBanks[0] = value
             case 0x7001:
                 prgBanks[1] = value
+            // The address is decoded through the board-specific mask above.
+            // On submapper 0, $7006/$7007 alias to $7002/$7003 under $F003;
+            // on submapper 1 they remain $7006/$7007 under $F007.
+            case 0x7002:
+                guard submapper == 0 else { break }
+                irqEnabled = false
+                irqPending = false
+                a12Edges = 0
+                m2Divider = 0
+            case 0x7003:
+                guard submapper == 0 else { break }
+                irqEnabled = true
+                irqPending = false
+                a12Edges = 0
+                m2Divider = 0
             case 0x7006:
+                guard submapper == 1 else { break }
                 irqEnabled = false
                 irqPending = false
                 m2Divider = 0
             case 0x7007:
+                guard submapper == 1 else { break }
                 irqEnabled = true
                 irqPending = false
                 a12Edges = 0
