@@ -29,7 +29,8 @@ struct ROMIdentityTests {
         #expect(firstCartridge.romIdentity?.crc32 == ROMChecksum.crc32(payload))
         #expect(firstCartridge.romIdentity?.payloadSize == payload.count)
         #expect(firstCartridge.romIdentity?.mapperNumber == 0)
-        #expect(firstCartridge.romIdentity == secondCartridge.romIdentity)
+        #expect(firstCartridge.romIdentity?.crc32 == secondCartridge.romIdentity?.crc32)
+        #expect(firstCartridge.romIdentity?.fileCRC32 != secondCartridge.romIdentity?.fileCRC32)
     }
 
     @Test("Trainer bytes are excluded from the game payload checksum")
@@ -52,7 +53,8 @@ struct ROMIdentityTests {
         let first = try makeROM(trainerByte: 0x00)
         let second = try makeROM(trainerByte: 0xFF)
 
-        #expect(first.romIdentity == second.romIdentity)
+        #expect(first.romIdentity?.crc32 == second.romIdentity?.crc32)
+        #expect(first.romIdentity?.fileCRC32 != second.romIdentity?.fileCRC32)
         #expect(first.romIdentity?.crc32 == ROMChecksum.crc32(payload))
     }
 }
