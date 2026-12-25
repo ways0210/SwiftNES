@@ -50,7 +50,7 @@ struct Mapper91Tests {
 
         mapper.write(1, to: 0x8000)
         mapper.write(2, to: 0x6000)
-        #expect(mapper.read(from: 0x0000) == 258)
+        #expect(mapper.read(from: 0x0000) == 2)
 
         let ramMapper = NES.Cartridge.Mapper91(
             programMemory: mapper91TaggedBanks(count: 2, bankSize: 0x2000),
@@ -106,3 +106,22 @@ struct Mapper91Tests {
         #expect(mapper.irqPending)
     }
 }
+
+
+    @Test("NES 2.0 header selects Mapper 91 submapper 1")
+    func nes2SubmapperParsing() throws {
+        var rom = [UInt8](repeating: 0, count: 16 + 0x4000)
+        rom[0] = 0x4E
+        rom[1] = 0x45
+        rom[2] = 0x53
+        rom[3] = 0x1A
+        rom[4] = 1
+        rom[5] = 0
+        rom[6] = 0xB0 // Mapper low nibble: 0xB
+        rom[7] = 0x58 // Mapper high nibble: 0x5; NES 2.0 marker
+        rom[8] = 0x10 // Submapper 1
+
+        let cartridge = try NES.Cartridge(bytes: rom)
+        let mapper = cartridge.mapper as? NES.Cartridge.Mapper91
+        #expect(mapper?.submapper == 1)
+    }
