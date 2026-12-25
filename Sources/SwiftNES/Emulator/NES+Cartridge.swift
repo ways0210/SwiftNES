@@ -1,9 +1,11 @@
 extension NES {
     public class Cartridge: @unchecked Sendable {
         var mapper: Mapper
+        public private(set) var romIdentity: NESROMIdentity?
         
         init(mapper: Mapper) {
             self.mapper = mapper
+            self.romIdentity = nil
         }
     }
 }
@@ -138,6 +140,12 @@ extension NES.Cartridge {
         }
 
         self.init(mapper: mapper)
+        let payload = programMemory + characterMemory
+        self.romIdentity = NESROMIdentity(
+            crc32: ROMChecksum.crc32(payload),
+            payloadSize: payload.count,
+            mapperNumber: mapperNumber
+        )
     }
 
     private static func checkedROMBounds(start: Int, prgSize: Int, chrSize: Int) -> (prgEnd: Int, chrEnd: Int)? {
