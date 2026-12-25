@@ -23,27 +23,35 @@ public struct GameGenieCode: Sendable, Equatable {
             nibbles.append(UInt16(index))
         }
 
-        let n = nibbles
-        let address = UInt16(0x8000)
-            | ((n[3] & 7) << 12)
-            | ((n[5] & 7) << 8)
-            | ((n[4] & 8) << 8)
-            | ((n[2] & 7) << 4)
-            | ((n[1] & 8) << 4)
-            | (n[4] & 7)
-            | (n[3] & 8)
+        let n = nibbles.map { Int($0) }
 
-        let last = n.count - 1
-        let replacement = UInt8(
-            ((n[1] & 7) << 4)
-            | ((n[0] & 8) << 4)
-            | (n[0] & 7)
-            | (n[last] & 8)
-        )
+        let addressBits =
+            ((n[3] & 0x07) << 12)
+            | ((n[5] & 0x07) << 8)
+            | ((n[4] & 0x08) << 8)
+            | ((n[2] & 0x07) << 4)
+            | ((n[1] & 0x08) << 4)
+            | (n[4] & 0x07)
+            | (n[3] & 0x08)
+        let address = UInt16(0x8000 | addressBits)
 
-        let compare: UInt8? = n.count == 8
-            ? UInt8(((n[7] & 7) << 4) | ((n[6] & 8) << 4) | (n[6] & 7) | (n[5] & 8))
-            : nil
+        let lastIndex = n.count - 1
+        let replacementBits =
+            ((n[1] & 0x07) << 4)
+            | ((n[0] & 0x08) << 4)
+            | (n[0] & 0x07)
+            | (n[lastIndex] & 0x08)
+        let replacement = UInt8(replacementBits)
+
+        var compare: UInt8? = nil
+        if n.count == 8 {
+            let compareBits =
+                ((n[7] & 0x07) << 4)
+                | ((n[6] & 0x08) << 4)
+                | (n[6] & 0x07)
+                | (n[5] & 0x08)
+            compare = UInt8(compareBits)
+        }
 
         return GameGenieCode(address: address, replacement: replacement, compare: compare)
     }
@@ -61,6 +69,7 @@ extension NES.CPU {
     public class MemoryManagementUnit: Memory {
         var internalRAM: NES.RandomAccessMemory
         var cartridge: NES.Cartridge?
+        private var gameGenieCodes: [GameGenieCode] = []
         var readPPURegister: ((_ register: UInt8) -> UInt8)?
         var writePPURegister: ((_ value: UInt8, _ register: UInt8) -> Void)?
         var handleOAMDMA: ((UInt8) -> Void)?
