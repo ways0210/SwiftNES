@@ -104,6 +104,11 @@ public class NintendoEntertainmentSystem {
         let instructionCycles = cpu.executeNextInstruction()
         var totalCycles = instructionCycles
 
+        // Mapper IRQ timers are clocked by the CPU/M2 bus.
+        for _ in 0..<Int(instructionCycles) {
+            cartridge?.mapper.cpuClock()
+        }
+
         // PPU steps 3 times per CPU cycle
         for _ in 0..<Int(instructionCycles) * 3 {
             ppu.step()
@@ -121,6 +126,10 @@ public class NintendoEntertainmentSystem {
 
             cpu.addDMACycles(dmaCycles)
             totalCycles &+= dmaCycles
+
+            for _ in 0..<Int(dmaCycles) {
+                cartridge?.mapper.cpuClock()
+            }
 
             for _ in 0..<Int(dmaCycles) * 3 {
                 ppu.step()
