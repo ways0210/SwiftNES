@@ -130,18 +130,15 @@ extension NES.Cartridge {
 
         private func readPRG(from address: UInt16) -> UInt8 {
             guard !prgROM.isEmpty else { return 0 }
-            let slot: Int
             let bank: Int
             switch address {
             case 0x8000...0x9FFF:
-                slot = 0
                 bank = (outerPRGBank * 16 + Int(prgBanks[0])) % prgBankCount
             case 0xA000...0xBFFF:
-                slot = 1
                 bank = (outerPRGBank * 16 + Int(prgBanks[1])) % prgBankCount
             default:
-                slot = Int((address - 0xC000) / UInt16(Self.prgBankSize))
-                bank = max(0, prgBankCount - 2 + slot) % prgBankCount
+                let fixedSlot = Int((address - 0xC000) / UInt16(Self.prgBankSize))
+                bank = max(0, prgBankCount - 2 + fixedSlot) % prgBankCount
             }
             let offset = bank * Self.prgBankSize + Int(address & 0x1FFF)
             return prgROM[offset % prgROM.count]
