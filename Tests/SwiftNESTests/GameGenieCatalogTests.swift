@@ -39,6 +39,38 @@ struct GameGenieCatalogTests {
         })
     }
 
+    @Test("Catalog matches Super C USA and its MMC3 mapper")
+    func matchesSuperCUSA() {
+        let identity = NESROMIdentity(
+            crc32: 0x305B_4E62,
+            fileCRC32: 0x8BE2_AC58,
+            payloadSize: 262_144,
+            fileSize: 262_160,
+            mapperNumber: 4
+        )
+
+        #expect(GameGenieCatalog.games(matching: identity).first?.title == "Super C")
+        #expect(GameGenieCatalog.cheats(for: identity).contains {
+            $0.code == "SZOVXZVG" && $0.title == "无限续关"
+        })
+    }
+
+    @Test("Catalog matches Adventure Island USA and its CNROM mapper")
+    func matchesAdventureIslandUSA() {
+        let identity = NESROMIdentity(
+            crc32: 0xF8A7_13BE,
+            fileCRC32: 0x995B_3FFF,
+            payloadSize: 65_536,
+            fileSize: 65_552,
+            mapperNumber: 3
+        )
+
+        #expect(GameGenieCatalog.games(matching: identity).first?.title == "Adventure Island")
+        #expect(GameGenieCatalog.cheats(for: identity).contains {
+            $0.code == "SZOEGPVG" && $0.title == "无限生命"
+        })
+    }
+
     @Test("Unknown or modified ROM identities never receive guessed cheats")
     func rejectsUnknownROMs() {
         let unknown = NESROMIdentity(
