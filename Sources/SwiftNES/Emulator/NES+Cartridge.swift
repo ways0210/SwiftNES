@@ -143,7 +143,9 @@ extension NES.Cartridge {
         let payload = programMemory + characterMemory
         self.romIdentity = NESROMIdentity(
             crc32: ROMChecksum.crc32(payload),
+            fileCRC32: ROMChecksum.crc32(bytes),
             payloadSize: payload.count,
+            fileSize: bytes.count,
             mapperNumber: mapperNumber
         )
     }
