@@ -27,6 +27,9 @@ public protocol Mapper: Memory {
     ///   - address: The 14-bit PPU address (`0x0000...0x3FFF`) on the bus.
     ///   - ppuCycle: Monotonically increasing PPU dot counter.
     func ppuAddressChanged(_ address: UInt16, ppuCycle: UInt64)
+
+    /// Advances mapper logic by one CPU/M2 clock.
+    func cpuClock()
 }
 
 extension Mapper {
@@ -37,6 +40,7 @@ extension Mapper {
     public var irqPending: Bool { false }
     
     public func ppuAddressChanged(_ address: UInt16, ppuCycle: UInt64) {}
+    public func cpuClock() {}
 }
 
 extension NES.Cartridge {
