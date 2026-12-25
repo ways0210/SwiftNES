@@ -79,7 +79,7 @@ public class NintendoEntertainmentSystem {
 
     /// Applies selected catalog entries, or clears them when disabled.
     public func setGameGenieCheats(_ cheats: [GameGenieCheat], enabled: Bool = true) {
-        let codes = enabled ? cheats.map(\\.decodedCode) : []
+        let codes = enabled ? cheats.map(\.decodedCode) : []
         setGameGenieCodes(codes)
     }
 
