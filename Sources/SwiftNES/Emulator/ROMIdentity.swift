@@ -21,13 +21,19 @@ public enum ROMChecksum {
 /// CRC-32 is paired with the payload length and mapper number so catalog
 /// entries can reject mismatched dumps instead of guessing from a game title.
 public struct NESROMIdentity: Sendable, Equatable, Hashable {
+    /// CRC-32 of PRG-ROM + CHR-ROM, excluding the iNES header and trainer.
     public let crc32: UInt32
+    /// CRC-32 of the complete input file, including its header and trainer.
+    public let fileCRC32: UInt32
     public let payloadSize: Int
+    public let fileSize: Int
     public let mapperNumber: UInt16
 
-    public init(crc32: UInt32, payloadSize: Int, mapperNumber: UInt16) {
+    public init(crc32: UInt32, fileCRC32: UInt32, payloadSize: Int, fileSize: Int, mapperNumber: UInt16) {
         self.crc32 = crc32
+        self.fileCRC32 = fileCRC32
         self.payloadSize = payloadSize
+        self.fileSize = fileSize
         self.mapperNumber = mapperNumber
     }
 }
