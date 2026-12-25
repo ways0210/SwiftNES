@@ -69,6 +69,14 @@ public class NintendoEntertainmentSystem {
         self.reset()
     }
 
+    /// Replaces the active Game Genie codes for the currently loaded cartridge.
+    ///
+    /// Codes are applied to CPU reads from PRG-ROM only. Passing an empty array
+    /// disables all Game Genie replacements without changing ROM data.
+    public func setGameGenieCodes(_ codes: [GameGenieCode]) {
+        cpu.memoryManager.setGameGenieCodes(codes)
+    }
+
     /// Configures the APU output sample rate in Hz.
     public func configureAudio(sampleRate: Double) {
         apu.configureAudio(sampleRate: sampleRate)
