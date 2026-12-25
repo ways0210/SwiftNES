@@ -12,3 +12,5 @@ The ROM checksum and size records are from the corresponding
 These database materials are distributed under
 [Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)](https://creativecommons.org/licenses/by-sa/4.0/).
 This notice applies to the adapted cheat/checksum data, not to the SwiftNES source code as a whole.
+
+Mapper/board cross-checks for the catalog's cartridge profiles also reference [NesCartDB](https://nescartdb.com/) and the [NES Directory](https://nesdir.github.io/).
