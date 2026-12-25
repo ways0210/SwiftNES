@@ -135,6 +135,14 @@ extension NES.Cartridge {
                 characterMemory: characterMemory,
                 mirroringMode: mirroringMode
             )
+        case 91:
+            let submapper = isNES2 ? (header[8] >> 4) : 0
+            mapper = Mapper91(
+                programMemory: programMemory,
+                characterMemory: characterMemory,
+                submapper: submapper,
+                mirroringMode: mirroringMode
+            )
         default:
             throw NESError.cartridge(.unsupportedMapper(mapperNumber))
         }

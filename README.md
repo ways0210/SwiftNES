@@ -28,6 +28,7 @@ A Nintendo Entertainment System (NES) emulator core written in Swift. This packa
   - Mapper 3 (CNROM)
   - Mapper 4 (MMC3 / TxROM)
   - Mapper 7 (AxROM)
+  - Mapper 91 (J.Y. Company JY830623C / YY840238C; EJ-006-1)
 
 ### Under Development
 
@@ -41,7 +42,7 @@ The emulator is still in development, and several key components are not yet imp
 
 ### Not Currently Planned
 
-- **Additional mappers**: Mappers 0, 1, 2, 3, 4, and 7 already cover the vast majority of the NES library. Niche or expansion mappers (such as MMC2, MMC5, VRC6/VRC7, Sunsoft FME-7, or Color Dreams) could be added in the future, but no additional mappers are currently planned.
+- **Additional mappers**: Mappers 0, 1, 2, 3, 4, 7, and 91 are currently supported. Other niche or expansion mappers (such as MMC2, MMC5, VRC6/VRC7, Sunsoft FME-7, or Color Dreams) may be added in the future.
 - **Highly unstable 6502 illegal opcodes** as described by [masswerk](https://www.masswerk.at/nowgobang/2021/6502-illegal-opcodes).
   
 ## Technical Implementation Details
@@ -206,7 +207,7 @@ nes.setButtons(Button.A | Button.RIGHT);       // player one; a second argument 
 context.putImageData(nes.stepFrame(), 0, 0);   // an ImageData over the core's 256×240 buffer
 ```
 
-`loadROM` throws `ROMError` for files it can't read or cartridges using an unsupported mapper. If the core hits a `fatalError`, calls throw `CrashError` with Swift's message, and a new `SwiftNES` is needed. Mappers 0 (NROM), 1 (MMC1), 2 (UxROM), 3 (CNROM), 4 (MMC3), and 7 (AxROM) are supported (`SUPPORTED_MAPPERS`); `parseHeader(bytes).mapper` lets a page inspect a cartridge's mapper before loading.
+`loadROM` throws `ROMError` for files it can't read or cartridges using an unsupported mapper. If the core hits a `fatalError`, calls throw `CrashError` with Swift's message, and a new `SwiftNES` is needed. Mappers 0 (NROM), 1 (MMC1), 2 (UxROM), 3 (CNROM), 4 (MMC3), 7 (AxROM), and 91 (J.Y. Company) are supported (`SUPPORTED_MAPPERS`); `parseHeader(bytes).mapper` lets a page inspect a cartridge's mapper before loading.
 
 ## Project Structure
 
