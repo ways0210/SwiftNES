@@ -73,9 +73,9 @@ public actor NESRunner {
         activeSessionID &+= 1
         let sessionID = activeSessionID
 
-        // Safe because `emulator` is private to this actor and `runningTask`
-        // prevents any other method from touching it until the task finishes.
-        nonisolated(unsafe) let emulator = self.emulator
+        // The task inherits this actor's isolation, so the emulator remains
+        // confined to NESRunner without crossing into a detached task.
+        let emulator = self.emulator
         let controllers = self.controllers
         let audio = self.audio
         let frameDuration: Duration? = framesPerSecond > 0
@@ -88,7 +88,7 @@ public actor NESRunner {
             bufferingPolicy: .bufferingNewest(1)
         )
 
-        let task = Task.detached(priority: .userInitiated) { [weak self] in
+        let task = Task(priority: .userInitiated) { [weak self] in
             let clock = ContinuousClock()
             var nextFrameDeadline = clock.now
             var totalCycles: UInt64 = 0
@@ -153,7 +153,7 @@ public actor NESRunner {
 
             // Clear session state before finishing the stream so callers that
             // wake up when `for try await` returns can immediately `load` or `start`.
-            await self?.clearSession(id: sessionID)
+            self?.clearSession(id: sessionID)
 
             if let finishResult {
                 continuation.yield(.finish(finishResult))
