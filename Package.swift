@@ -29,11 +29,12 @@ let package = Package(
         .testTarget(
             name: "SwiftNESTest",
             dependencies: ["SwiftNES", "SwiftNESRunner"],
+            path: "Tests/SwiftNESTests",
             resources: [
-                .copy("SwiftNESTests/Test Programs/cpu_dummy_reads.nes"),
-                .copy("SwiftNESTests/Test Programs/branch_basics.nes"),
-                .copy("SwiftNESTests/Test Programs/backward_branch.nes"),
-                .copy("SwiftNESTests/Test Programs/forward_branch.nes")
+                .copy("Test Programs/cpu_dummy_reads.nes"),
+                .copy("Test Programs/branch_basics.nes"),
+                .copy("Test Programs/backward_branch.nes"),
+                .copy("Test Programs/forward_branch.nes")
             ]
         )
     ],
