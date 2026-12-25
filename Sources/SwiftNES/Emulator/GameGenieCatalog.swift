@@ -83,6 +83,60 @@ public enum GameGenieCatalog {
                 GameGenieCheat(title: "死亡后获得火焰枪", code: "ZEIIXZ")!,
                 GameGenieCheat(title: "死亡后获得散弹枪", code: "LEIIXZ")!
             ]
+        ),
+        GameGenieGame(
+            title: "Super C",
+            region: "USA",
+            identity: NESROMIdentity(
+                crc32: 0x305B_4E62,
+                fileCRC32: 0x8BE2_AC58,
+                payloadSize: 262_144,
+                fileSize: 262_160,
+                mapperNumber: 4
+            ),
+            cheats: [
+                GameGenieCheat(title: "1 条命（双人）", code: "AEXTLIZA")!,
+                GameGenieCheat(title: "6 条命（双人）", code: "IEXTLIZA")!,
+                GameGenieCheat(title: "9 条命（双人）", code: "AEXTLIZE")!,
+                GameGenieCheat(title: "从第 2 区域开始", code: "PEETLIAA")!,
+                GameGenieCheat(title: "从第 3 区域开始", code: "ZEETLIAA")!,
+                GameGenieCheat(title: "从第 4 区域开始", code: "LEETLIAA")!,
+                GameGenieCheat(title: "从第 5 区域开始", code: "GEETLIAA")!,
+                GameGenieCheat(title: "从第 6 区域开始", code: "IEETLIAA")!,
+                GameGenieCheat(title: "从第 7 区域开始", code: "TEETLIAA")!,
+                GameGenieCheat(title: "击中敌兵获得奖励生命", code: "AENTTTZA")!,
+                GameGenieCheat(title: "9 次续关", code: "TEEVIIZA")!,
+                GameGenieCheat(title: "无限续关", code: "SZOVXZVG")!,
+                GameGenieCheat(title: "双人无敌", code: "SOKEIPSL")!,
+                GameGenieCheat(title: "死亡后保留武器", code: "GZVAZTSP")!,
+                GameGenieCheat(title: "双人开始时拥有大量生命", code: "NNXTLIZE")!,
+                GameGenieCheat(title: "标题画面显示选关", code: "ENXVYGEI")!
+            ]
+        ),
+        GameGenieGame(
+            title: "Adventure Island",
+            region: "USA",
+            identity: NESROMIdentity(
+                crc32: 0xF8A7_13BE,
+                fileCRC32: 0x995B_3FFF,
+                payloadSize: 65_536,
+                fileSize: 65_552,
+                mapperNumber: 3
+            ),
+            cheats: [
+                GameGenieCheat(title: "无限生命", code: "SZOEGPVG")!,
+                GameGenieCheat(title: "能量条不再倒计时", code: "SXKKIAVG")!,
+                GameGenieCheat(title: "免疫落石伤害", code: "GXNGLAKA")!,
+                GameGenieCheat(title: "保留武器", code: "GZXEAPSA")!,
+                GameGenieCheat(title: "原地超级跳跃", code: "SPEEIIEG")!,
+                GameGenieCheat(title: "跑动时超级跳跃", code: "SPEETSOZ")!,
+                GameGenieCheat(title: "蜜蜂道具持续到关卡结束", code: "EPOATYEI")!,
+                GameGenieCheat(title: "自动击败关底 Boss", code: "ASOOXLEL")!,
+                GameGenieCheat(title: "从任意位置收集水果", code: "EIUEOLEL")!,
+                GameGenieCheat(title: "始终拥有植物能力", code: "AEEEKUZP")!,
+                GameGenieCheat(title: "收集物不会消失", code: "ATKAEUVI")!,
+                GameGenieCheat(title: "吃到生命道具可累积至 255", code: "NNVANOPE")!
+            ]
         )
     ]
 
