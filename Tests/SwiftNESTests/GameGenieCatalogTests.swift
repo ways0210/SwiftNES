@@ -71,6 +71,38 @@ struct GameGenieCatalogTests {
         })
     }
 
+    @Test("Catalog matches Double Dragon USA and its MMC1 mapper")
+    func matchesDoubleDragonUSA() {
+        let identity = NESROMIdentity(
+            crc32: 0x0F1C_C048,
+            fileCRC32: 0xF385_0BCE,
+            payloadSize: 262_144,
+            fileSize: 262_160,
+            mapperNumber: 1
+        )
+
+        #expect(GameGenieCatalog.games(matching: identity).first?.title == "Double Dragon")
+        #expect(GameGenieCatalog.cheats(for: identity).contains {
+            $0.code == "EEUTLZZE" && $0.title == "无限生命"
+        })
+    }
+
+    @Test("Catalog matches Castlevania USA and its UxROM mapper")
+    func matchesCastlevaniaUSA() {
+        let identity = NESROMIdentity(
+            crc32: 0x0AC1_AA8F,
+            fileCRC32: 0xAE0F_A667,
+            payloadSize: 131_072,
+            fileSize: 131_088,
+            mapperNumber: 2
+        )
+
+        #expect(GameGenieCatalog.games(matching: identity).first?.title == "Castlevania")
+        #expect(GameGenieCatalog.cheats(for: identity).contains {
+            $0.code == "SZSVLYSE" && $0.title == "无限生命值"
+        })
+    }
+
     @Test("Unknown or modified ROM identities never receive guessed cheats")
     func rejectsUnknownROMs() {
         let unknown = NESROMIdentity(
