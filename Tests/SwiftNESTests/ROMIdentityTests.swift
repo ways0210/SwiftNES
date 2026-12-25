@@ -58,3 +58,22 @@ struct ROMIdentityTests {
         #expect(first.romIdentity?.crc32 == ROMChecksum.crc32(payload))
     }
 }
+
+
+@Suite("NES Cartridge Error Messages")
+struct CartridgeErrorMessageTests {
+    @Test("Unsupported mapper reports its number and does not imply ROM corruption")
+    func unsupportedMapperMessageIsActionable() {
+        let error = NESError.cartridge(.unsupportedMapper(99))
+        let message = error.localizedDescription
+
+        #expect(message.contains("99"))
+        #expect(message.contains("不一定损坏"))
+    }
+
+    @Test("Invalid header has a readable diagnostic")
+    func invalidHeaderMessageIsReadable() {
+        let error = NESError.cartridge(.invalidHeader([0x00, 0x01]))
+        #expect(error.localizedDescription.contains("文件头"))
+    }
+}
