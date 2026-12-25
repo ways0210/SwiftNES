@@ -265,6 +265,21 @@ class MemoryManagementTests {
         #expect(code?.compare == 0x03)
     }
 
+    @Test("NES exposes Game Genie enable and disable controls")
+    func testGameGeniePublicControl() {
+        let nes = NES(cartridge: .init(mapper: NES.Cartridge.MapperTest()))
+        let mmu = nes.cpu.memoryManager
+        mmu.write(0x03, to: 0x94A7)
+
+        nes.setGameGenieCodes([
+            GameGenieCode(address: 0x94A7, replacement: 0x02, compare: 0x03)
+        ])
+        #expect(mmu.read(from: 0x94A7) == 0x02)
+
+        nes.setGameGenieCodes([])
+        #expect(mmu.read(from: 0x94A7) == 0x03)
+    }
+
     @Test("Game Genie replaces cartridge reads only when compare matches")
     func testGameGenieRuntimeReadReplacement() {
         let mmu = NES.CPU.MMU(usingTestMapper: true)
