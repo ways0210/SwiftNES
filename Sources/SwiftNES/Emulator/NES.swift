@@ -77,6 +77,12 @@ public class NintendoEntertainmentSystem {
         cpu.memoryManager.setGameGenieCodes(codes)
     }
 
+    /// Applies selected catalog entries, or clears them when disabled.
+    public func setGameGenieCheats(_ cheats: [GameGenieCheat], enabled: Bool = true) {
+        let codes = enabled ? cheats.map(\\.decodedCode) : []
+        setGameGenieCodes(codes)
+    }
+
     /// Configures the APU output sample rate in Hz.
     public func configureAudio(sampleRate: Double) {
         apu.configureAudio(sampleRate: sampleRate)
