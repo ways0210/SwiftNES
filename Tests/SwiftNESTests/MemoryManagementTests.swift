@@ -254,4 +254,39 @@ class MemoryManagementTests {
         #expect(beginningOfCartridgeSpace == 0, "Reading with no cartridge should return 0")
         #expect(endOfCartridgeSpace == 0, "Reading with no cartridge should return 0")
     }
+    
+    // MARK: - Game Genie
+
+    @Test("Decodes the standard 8-character Dr. Mario code")
+    func testGameGenieDecodeKnownVector() {
+        let code = GameGenieCode.decode("ZEXPYGLA")
+        #expect(code?.address == 0x94A7)
+        #expect(code?.replacement == 0x02)
+        #expect(code?.compare == 0x03)
+    }
+
+    @Test("Game Genie replaces cartridge reads only when compare matches")
+    func testGameGenieRuntimeReadReplacement() {
+        let mmu = NES.CPU.MMU(usingTestMapper: true)
+        mmu.write(0x03, to: 0x94A7)
+
+        mmu.setGameGenieCodes([
+            GameGenieCode(address: 0x94A7, replacement: 0x02, compare: 0x03)
+        ])
+        #expect(mmu.read(from: 0x94A7) == 0x02)
+
+        mmu.setGameGenieCodes([
+            GameGenieCode(address: 0x94A7, replacement: 0x01, compare: 0x04)
+        ])
+        #expect(mmu.read(from: 0x94A7) == 0x03)
+
+        mmu.setGameGenieCodes([
+            GameGenieCode(address: 0x94A7, replacement: 0x07)
+        ])
+        #expect(mmu.read(from: 0x94A7) == 0x07)
+
+        mmu.write(0x03, to: 0x4020)
+        #expect(mmu.read(from: 0x4020) == 0x03)
+    }
+
 }
