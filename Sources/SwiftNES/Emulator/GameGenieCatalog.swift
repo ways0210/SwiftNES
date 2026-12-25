@@ -114,6 +114,52 @@ public enum GameGenieCatalog {
             ]
         ),
         GameGenieGame(
+            title: "Double Dragon",
+            region: "USA",
+            identity: NESROMIdentity(
+                crc32: 0x0F1C_C048,
+                fileCRC32: 0xF385_0BCE,
+                payloadSize: 262_144,
+                fileSize: 262_160,
+                mapperNumber: 1
+            ),
+            cheats: [
+                GameGenieCheat(title: "冻结倒计时", code: "AAUNYLPA")!,
+                GameGenieCheat(title: "开始时 1 条命", code: "AEUTLZZA")!,
+                GameGenieCheat(title: "开始时 6 条命", code: "IEUTLZZA")!,
+                GameGenieCheat(title: "开始时 9 条命", code: "AEUTLZZE")!,
+                GameGenieCheat(title: "玩家 1 能量增加", code: "XTKYOEZK")!,
+                GameGenieCheat(title: "敌人不会反击", code: "IIIEOO")!,
+                GameGenieCheat(title: "无限生命", code: "EEUTLZZE")!,
+                GameGenieCheat(title: "快速增加爱心", code: "VKKYXLVT")!,
+                GameGenieCheat(title: "关闭第 4 关墙壁陷阱", code: "NYZSIU")!,
+                GameGenieCheat(title: "每次击中敌人增加爱心", code: "EKINNL")!
+            ]
+        ),
+        GameGenieGame(
+            title: "Castlevania",
+            region: "USA",
+            identity: NESROMIdentity(
+                crc32: 0x0AC1_AA8F,
+                fileCRC32: 0xAE0F_A667,
+                payloadSize: 131_072,
+                fileSize: 131_088,
+                mapperNumber: 2
+            ),
+            cheats: [
+                GameGenieCheat(title: "无限生命", code: "OXNGLZVK")!,
+                GameGenieCheat(title: "开始时 40 个爱心", code: "AXOGOPIE")!,
+                GameGenieCheat(title: "开始时 80 个爱心", code: "ASOGOPIA")!,
+                GameGenieCheat(title: "无限时间", code: "SXXXYAAX")!,
+                GameGenieCheat(title: "死亡后保留武器", code: "GZOGYUSE")!,
+                GameGenieCheat(title: "无限生命值", code: "SZSVLYSE")!,
+                GameGenieCheat(title: "开始时 99 个爱心", code: "LVOGOPIA")!,
+                GameGenieCheat(title: "跳跃高度增加 1.5 倍", code: "ENPPEL")!,
+                GameGenieCheat(title: "跳跃高度增加 2 倍", code: "EVPPEL")!,
+                GameGenieCheat(title: "受击一次后无敌", code: "VXNVXAVG")!
+            ]
+        ),
+        GameGenieGame(
             title: "Adventure Island",
             region: "USA",
             identity: NESROMIdentity(
