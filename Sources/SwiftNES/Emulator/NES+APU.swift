@@ -8,6 +8,7 @@ extension NES {
         /// Default output sample rate in Hz.
         public static let defaultSampleRate: Double = 44_100
 
+
         /// Hardware NTSC CPU clock frequency in Hz.
         public static let ntscCPUClockRate: Double = 1_789_773.0
 

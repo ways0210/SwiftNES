@@ -20,7 +20,10 @@ extension NES.APU {
         private(set) var mode: UInt8 = 0
 
         /// Interrupt inhibit flag (bit 6 of `$4017`). When `true`, frame IRQ cannot be set.
-        private(set) var irqInhibit: Bool = false
+        /// Frame IRQ inhibit. 上电先按“抑制”处理：大量中文改版/合卡从不写 `$4017`，
+        /// 按真实 2A03 上电就允许帧中断的话，它们会一进场就陷进 IRQ 风暴（整屏灰）。
+        /// 游戏只要写过 `$4017`，就完全按它写的来。
+        private(set) var irqInhibit: Bool = true
 
         /// Latched Frame IRQ flag (bit 6 of `$4015`).
         private(set) var irqFlag: Bool = false
@@ -129,7 +132,7 @@ extension NES.APU {
         /// Resets the frame counter to cold power-on state.
         mutating func powerOn() {
             mode = 0
-            irqInhibit = false
+            irqInhibit = true
             irqFlag = false
             cycle = 0
             resetDelay = 0

@@ -12,6 +12,12 @@ public struct NESDiagnosticsSnapshot: Sendable, Equatable {
     public let mapperNumber: UInt16?
     public let mapperIRQPending: Bool
     public let apuIRQPending: Bool
+    /// 当前 CPU 寄存器（排查“卡死在哪”时很有用）。
+    public let cpuA: UInt8
+    public let cpuX: UInt8
+    public let cpuY: UInt8
+    public let cpuSP: UInt8
+    public let cpuStatus: UInt8
 
     public init(
         cpuProgramCounter: UInt16,
@@ -22,7 +28,12 @@ public struct NESDiagnosticsSnapshot: Sendable, Equatable {
         ppuDot: Int,
         mapperNumber: UInt16?,
         mapperIRQPending: Bool,
-        apuIRQPending: Bool
+        apuIRQPending: Bool,
+        cpuA: UInt8 = 0,
+        cpuX: UInt8 = 0,
+        cpuY: UInt8 = 0,
+        cpuSP: UInt8 = 0,
+        cpuStatus: UInt8 = 0
     ) {
         self.cpuProgramCounter = cpuProgramCounter
         self.cpuLastOpcode = cpuLastOpcode
@@ -33,6 +44,11 @@ public struct NESDiagnosticsSnapshot: Sendable, Equatable {
         self.mapperNumber = mapperNumber
         self.mapperIRQPending = mapperIRQPending
         self.apuIRQPending = apuIRQPending
+        self.cpuA = cpuA
+        self.cpuX = cpuX
+        self.cpuY = cpuY
+        self.cpuSP = cpuSP
+        self.cpuStatus = cpuStatus
     }
 }
 
@@ -48,7 +64,12 @@ extension NintendoEntertainmentSystem {
             ppuDot: ppu.cycle,
             mapperNumber: cartridge?.romIdentity?.mapperNumber,
             mapperIRQPending: cartridge?.mapper.irqPending ?? false,
-            apuIRQPending: apu.irqAsserted
+            apuIRQPending: apu.irqAsserted,
+            cpuA: cpu.registers.accumulator,
+            cpuX: cpu.registers.indexX,
+            cpuY: cpu.registers.indexY,
+            cpuSP: cpu.registers.stackPointer,
+            cpuStatus: cpu.registers.status.rawValue
         )
     }
 }
