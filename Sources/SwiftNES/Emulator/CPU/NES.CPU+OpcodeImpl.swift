@@ -37,9 +37,9 @@ extension NES.CPU {
     /// This operation is not used by any NES program and is implemented here as a `fatalError` to indicate an unreachable state.
     func stp() {
         NESLogger.debug("stp")
-        /*big*/ if true {
-            fatalError("Illegal opcode 'stp/kil/jam' encountered. This is an unreachable state and indicates a severe error in the emulator.")
-        }
+        // 真实硬件上这条指令会把 CPU 锁在 T1 阶段（死机）。这里照样锁死，
+        // 但只是定格画面，不会让 App 崩掉。
+        isJammed = true
     }
     
     /// Shift Left Logical OR:
@@ -565,8 +565,9 @@ extension NES.CPU {
     /// From 'Now Go Bang' - "The value of this constant depends on temperature, the chip series, and maybe other factors" 
     func xaa() {
         NESLogger.debug("xaa")
-        
-        fatalError("XAA is not implemented")
+        // 非官方指令，行为不稳定。按最常见的近似：A = (A | 0xEE) & X。
+        registers.accumulator = (registers.accumulator | 0xEE) & registers.indexX
+        updateZeroNegativeFlags()
     }
     
     /// Branch if Carry Clear:
@@ -595,8 +596,7 @@ extension NES.CPU {
     /// Unstable - do not use.
     func ahx() {
         NESLogger.debug("ahx")
-        
-        fatalError("AHX not implemented")
+        // 非官方指令（写内存），地址在当前分发路径上拿不到，按“什么都不写”处理，不崩即可。
     }
     
     /// Transfer Y to Accumulator:
@@ -620,8 +620,8 @@ extension NES.CPU {
     /// Unstable - do not use.
     func tas() {
         NESLogger.debug("tas")
-        
-        fatalError("TAS not implemented")
+        // 非官方指令：SP = A & X（写内存部分省略）。
+        registers.stackPointer = registers.accumulator & registers.indexX
     }
     
     /// Stores Y AND (high-byte of addr. + 1) at addr.
@@ -629,8 +629,7 @@ extension NES.CPU {
     /// Unstable - do not use.
     func shy() {
         NESLogger.debug("shy")
-        
-        fatalError("SHY not implemented")
+        // 非官方指令（写内存），地址拿不到，按“什么都不写”处理。
     }
     
     /// Stores X AND (high-byte of addr. + 1) at addr.
@@ -638,8 +637,7 @@ extension NES.CPU {
     /// Unstable - do not use.
     func shx() {
         NESLogger.debug("shx")
-        
-        fatalError("SHX not implemented")
+        // 非官方指令（写内存），地址拿不到，按“什么都不写”处理。
     }
     
     /// Load Y Register:

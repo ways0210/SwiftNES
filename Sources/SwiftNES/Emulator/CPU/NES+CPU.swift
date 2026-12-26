@@ -7,6 +7,12 @@ extension NES {
         var lastInstruction: UInt8 = 0
         public internal(set) var memoryManager: MMU
         public internal(set) var clockCycleCount: UInt64
+
+        /// CPU 被 JAM/KIL/STP 指令锁死（真实硬件上就是死机，画面会定格）。
+        public internal(set) var isJammed = false
+
+        /// 运行时遇到未实现/非法指令的次数。命中后按 2 周期空指令继续，不让 App 崩掉。
+        public internal(set) var illegalOpcodeCount = 0
         
         public init(memoryManager: MMU) {
             self.memoryManager = memoryManager
@@ -16,6 +22,17 @@ extension NES {
             self.clockCycleCount = 0
         }
         
+        /// 未实现/非法指令的安全兜底：按 2 周期空指令处理，绝不让整个 App 崩掉。
+        @discardableResult
+        private func illegalOpcodeFallback(startingClockCycleCount: UInt64, opcode: UInt8) -> UInt16 {
+            illegalOpcodeCount &+= 1
+            if illegalOpcodeCount <= 8 {
+                NESLogger.error("遇到未实现/非法指令 0x\(String(opcode, radix: 16))，按 2 周期空指令继续")
+            }
+            clockCycleCount &+= 2
+            return UInt16(clockCycleCount &- startingClockCycleCount)
+        }
+
         func getNextByte() -> UInt8 {
             let opValue = memoryManager.read(from: registers.programCounter)
             incrementPc()
@@ -67,10 +84,17 @@ extension NES {
             // just the addressing-mode cycles left the ~513 cycles of a DMA out of
             // the figure `NES.run` uses to advance the PPU.
             let startingClockCycleCount = clockCycleCount
+
+            if isJammed {
+                // 真实硬件上被 JAM 的 CPU 会一直卡在 T1 阶段，这里保持画面定格即可。
+                clockCycleCount &+= 2
+                return 2
+            }
+
             let opcode = getOpcode()
-            
+
             guard let timingForInstruction = Self.instructionTimings[opcode] else {
-                fatalError("Unhandled instruction timing for 0x\(String(opcode, radix: 16))")
+                return illegalOpcodeFallback(startingClockCycleCount: startingClockCycleCount, opcode: opcode)
             }
             var pageCrossed = false
             var branchOccurred = false
@@ -84,7 +108,7 @@ extension NES {
                 } else if Self.impliedOps.contains(opcode) || Self.accumulatorOps.contains(opcode) {
                     fun()
                 } else {
-                    fatalError("An opcode with no parameters was called that isn't an implied opcode! 0x\(String(opcode, radix: 16))")
+                    return illegalOpcodeFallback(startingClockCycleCount: startingClockCycleCount, opcode: opcode)
                 }
             case let .mutating(fun):
                 // TODO: - Get rid of this, should call `A` suffix functions, not pass in inout accumulator
@@ -97,14 +121,14 @@ extension NES {
                         fun(&mutableValue)
                     }
                 } else {
-                    fatalError("Ran into unhandled case!\n\tOpcode 0x\(String(opcode, radix: 16))")
+                    return illegalOpcodeFallback(startingClockCycleCount: startingClockCycleCount, opcode: opcode)
                 }
             case let .nonMutating(fun):
                 if let (addr, pageBoundaryCrossed) = fetchAddress(for: opcode) {
                     pageCrossed = pageBoundaryCrossed
                     fun(memoryManager.read(from: addr))
                 } else {
-                    fatalError("Ran into unhandled case!\n\tOpcode 0x\(String(opcode, radix: 16))")
+                    return illegalOpcodeFallback(startingClockCycleCount: startingClockCycleCount, opcode: opcode)
                 }
             case let .nonMutatingBPC(fun):
                 if let (addr, pageBoundaryCrossed) = fetchAddress(for: opcode) {
@@ -112,17 +136,17 @@ extension NES {
                     branchOccurred = didBranch
                     pageCrossed = pageBoundaryCrossed || passPage
                 } else {
-                    fatalError("Ran into unhandled case!\n\tOpcode 0x\(String(opcode, radix: 16))")
+                    return illegalOpcodeFallback(startingClockCycleCount: startingClockCycleCount, opcode: opcode)
                 }
             case let .nonMutatingAddr(fun):
                 if let (addr, pageBoundaryCrossed) = fetchAddress(for: opcode) {
                     pageCrossed = pageBoundaryCrossed
                     fun(addr)
                 } else {
-                    fatalError("Ran into unhandled case!\n\tOpcode 0x\(String(opcode, radix: 16))")
+                    return illegalOpcodeFallback(startingClockCycleCount: startingClockCycleCount, opcode: opcode)
                 }
             case .none:
-                fatalError("No opcode calling mode was found for opcode 0x\(String(opcode, radix: 16))")
+                return illegalOpcodeFallback(startingClockCycleCount: startingClockCycleCount, opcode: opcode)
             }
             
             clockCycleCount &+= UInt64(timingForInstruction.cycleCount(pageCrossed: pageCrossed, branchOccurred: branchOccurred))

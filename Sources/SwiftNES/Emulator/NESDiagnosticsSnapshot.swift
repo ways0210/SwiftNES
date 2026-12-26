@@ -18,6 +18,10 @@ public struct NESDiagnosticsSnapshot: Sendable, Equatable {
     public let cpuY: UInt8
     public let cpuSP: UInt8
     public let cpuStatus: UInt8
+    /// CPU 是否被 JAM/KIL/STP 指令锁死（真实硬件上就是死机）。
+    public let cpuJammed: Bool
+    /// 运行时遇到未实现/非法指令的次数。
+    public let illegalOpcodeCount: Int
 
     public init(
         cpuProgramCounter: UInt16,
@@ -33,7 +37,9 @@ public struct NESDiagnosticsSnapshot: Sendable, Equatable {
         cpuX: UInt8 = 0,
         cpuY: UInt8 = 0,
         cpuSP: UInt8 = 0,
-        cpuStatus: UInt8 = 0
+        cpuStatus: UInt8 = 0,
+        cpuJammed: Bool = false,
+        illegalOpcodeCount: Int = 0
     ) {
         self.cpuProgramCounter = cpuProgramCounter
         self.cpuLastOpcode = cpuLastOpcode
@@ -49,6 +55,8 @@ public struct NESDiagnosticsSnapshot: Sendable, Equatable {
         self.cpuY = cpuY
         self.cpuSP = cpuSP
         self.cpuStatus = cpuStatus
+        self.cpuJammed = cpuJammed
+        self.illegalOpcodeCount = illegalOpcodeCount
     }
 }
 
@@ -69,7 +77,9 @@ extension NintendoEntertainmentSystem {
             cpuX: cpu.registers.indexX,
             cpuY: cpu.registers.indexY,
             cpuSP: cpu.registers.stackPointer,
-            cpuStatus: cpu.registers.status.rawValue
+            cpuStatus: cpu.registers.status.rawValue,
+            cpuJammed: cpu.isJammed,
+            illegalOpcodeCount: cpu.illegalOpcodeCount
         )
     }
 }
