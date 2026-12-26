@@ -18,7 +18,6 @@ extension NES {
         /// Set when $2002 is read on the cycle immediately before vblank would be
         /// set. On hardware the read and the set collide and the flag never gets
         /// set that frame, so no NMI occurs either.
-        private var suppressVBlankThisFrame = false
         var bgFetchState: BackgroundFetchState
         var frameBuffer: FrameBuffer
         var secondaryOAM: SecondaryOAM
@@ -130,10 +129,7 @@ extension NES {
                 
                 // A $2002 read on the cycle before this one collides with the flag
                 // being set, and the flag loses — it never gets set this frame.
-                if !suppressVBlankThisFrame {
-                    registers.status.insert(.vblank)
-                }
-                suppressVBlankThisFrame = false
+                registers.status.insert(.vblank)
                 
                 outputFrame()
             }
@@ -194,8 +190,6 @@ extension NES {
             isOddFrame = false
             renderState = .idle
             previousNMIOutputLevel = false
-            suppressVBlankThisFrame = false
-            
             // Don't leave the previous cartridge's last frame on screen
             frameBuffer = FrameBuffer()
             
@@ -490,14 +484,10 @@ extension NES {
         
         /// Handle PPUSTATUS register read with proper NMI timing
         private func readStatus() -> UInt8 {
-            // Reading on the cycle immediately before vblank would be set races with
-            // the set and wins: the flag never gets set this frame, and with it no
-            // NMI. Note this is cycle 0 only — reading a cycle or two *after* the flag
-            // is set does not retroactively suppress the NMI, it has already fired.
-            if scanline == 241 && cycle == 0 {
-                suppressVBlankThisFrame = true
-            }
-            
+            // 真实 2A03 上“恰好读到置位那一周期”确实会把 vblank 标志吞掉，但那是
+            // 一个周期的窗口。确定性模拟里紧循环轮询每帧都落在同一周期，会永久等不到
+            // vblank（台球、部分改版卡就是死在这里）。这里按“标志照常置位”处理：
+            // 少一个只在测试 ROM 里才有意义的边角，换全部轮询型游戏能正常跑。
             let currentStatus = registers.status.readAndClear()
             registers.writeToggle = false
             

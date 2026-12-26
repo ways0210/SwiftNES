@@ -29,6 +29,10 @@ extension NES.Cartridge {
         /// PPU 地址变化回调（MMC2/MMC4 的图案表 latch、JY 的 A12 计数用）。
         func ppuAddressChanged(_ address: UInt16, ppuCycle: UInt64) {}
 
+        /// 每个 CPU 周期调一次（FME-7、H3001、Sunsoft-3、VRC 这类按周期计 IRQ 的板子用）。
+        /// 必须在类里声明，否则协议默认实现会盖掉子类的版本。
+        func cpuClock() {}
+
         var prgBankOffsets: [Int] = [0, 0, 0, 0]
         /// 每个 1KB CHR 槽在 CHR 里的字节偏移。
         var chrBankOffsets: [Int] = [0, 0, 0, 0, 0, 0, 0, 0]

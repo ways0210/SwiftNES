@@ -152,6 +152,63 @@ extension NES.Cartridge {
                 submapper: submapper,
                 mirroringMode: mirroringMode
             )
+        case 22:
+            // VRC2a：半字节用 A0/A1，CHR 编号右移一位，无 IRQ
+            mapper = MapperVRC(
+                programMemory: programMemory,
+                characterMemory: characterMemory,
+                mirroringMode: mirroringMode,
+                nibbleShift: 0,
+                autoLayout: false,
+                chrShift: 1,
+                isVRC4: false
+            )
+        case 21:
+            // VRC4a/VRC4c：默认按 A1/A2，写入里出现 A6/A7 时自动切
+            mapper = MapperVRC(
+                programMemory: programMemory,
+                characterMemory: characterMemory,
+                mirroringMode: mirroringMode,
+                nibbleShift: 1,
+                autoLayout: true
+            )
+        case 23:
+            // VRC2b/VRC4f（A0/A1）或 VRC4e（A2/A3），运行时自动判断
+            mapper = MapperVRC(
+                programMemory: programMemory,
+                characterMemory: characterMemory,
+                mirroringMode: mirroringMode,
+                nibbleShift: 2,
+                autoLayout: true
+            )
+        case 25:
+            // VRC4b（A1/A0）或 VRC4d（A3/A2）
+            mapper = MapperVRC(
+                programMemory: programMemory,
+                characterMemory: characterMemory,
+                mirroringMode: mirroringMode,
+                nibbleShift: 0,
+                autoLayout: true
+            )
+        case 24:
+            mapper = MapperVRC6(programMemory: programMemory, characterMemory: characterMemory, mirroringMode: mirroringMode)
+        case 26:
+            // VRC6a 的寄存器排布和 VRC6b 略有差异，这里按 VRC6b 近似，保证能进游戏
+            mapper = MapperVRC6(programMemory: programMemory, characterMemory: characterMemory, mirroringMode: mirroringMode, hasIRQ: false)
+        case 75:
+            mapper = MapperVRC1(programMemory: programMemory, characterMemory: characterMemory, mirroringMode: mirroringMode)
+        case 85:
+            mapper = MapperVRC7(programMemory: programMemory, characterMemory: characterMemory, mirroringMode: mirroringMode)
+        case 69:
+            mapper = MapperFME7(programMemory: programMemory, characterMemory: characterMemory, mirroringMode: mirroringMode)
+        case 32:
+            mapper = MapperIremG101(programMemory: programMemory, characterMemory: characterMemory, mirroringMode: mirroringMode)
+        case 33, 48:
+            mapper = MapperTaito(programMemory: programMemory, characterMemory: characterMemory, mirroringMode: mirroringMode)
+        case 65:
+            mapper = MapperIremH3001(programMemory: programMemory, characterMemory: characterMemory, mirroringMode: mirroringMode)
+        case 67:
+            mapper = MapperSunsoft3(programMemory: programMemory, characterMemory: characterMemory, mirroringMode: mirroringMode)
         case 9:
             mapper = MapperMMC2(programMemory: programMemory, characterMemory: characterMemory, mirroringMode: mirroringMode)
         case 10:
