@@ -2,9 +2,18 @@ extension NES {
     public class Cartridge: @unchecked Sendable {
         var mapper: Mapper
         public private(set) var romIdentity: NESROMIdentity?
-        
-        init(mapper: Mapper) {
+
+        /// iNES 头里的 Mapper 号，界面上可直接显示。
+        public let mapperID: Int
+
+        /// 是不是走了“按 ROM 尺寸猜一个最像的板子”的兼容模式。
+        public var isCompatibilityMode: Bool {
+            mapper is MapperCompat
+        }
+
+        init(mapper: Mapper, mapperID: Int = 0) {
             self.mapper = mapper
+            self.mapperID = mapperID
             self.romIdentity = nil
         }
     }
@@ -143,11 +152,43 @@ extension NES.Cartridge {
                 submapper: submapper,
                 mirroringMode: mirroringMode
             )
+        case 9:
+            mapper = MapperMMC2(programMemory: programMemory, characterMemory: characterMemory, mirroringMode: mirroringMode)
+        case 10:
+            mapper = MapperMMC4(programMemory: programMemory, characterMemory: characterMemory, mirroringMode: mirroringMode)
+        case 11:
+            mapper = MapperGNROM(programMemory: programMemory, characterMemory: characterMemory, mirroringMode: mirroringMode, colorDreamsLayout: true)
+        case 13:
+            mapper = MapperCPROM(programMemory: programMemory, characterMemory: characterMemory, mirroringMode: mirroringMode)
+        case 34:
+            mapper = MapperBNROM(programMemory: programMemory, characterMemory: characterMemory, mirroringMode: mirroringMode)
+        case 66:
+            mapper = MapperGNROM(programMemory: programMemory, characterMemory: characterMemory, mirroringMode: mirroringMode)
+        case 71:
+            mapper = MapperCodemasters(programMemory: programMemory, characterMemory: characterMemory, mirroringMode: mirroringMode)
+        case 79, 146:
+            mapper = MapperNINA(programMemory: programMemory, characterMemory: characterMemory, mirroringMode: mirroringMode)
+        case 113:
+            mapper = MapperNINA(programMemory: programMemory, characterMemory: characterMemory, mirroringMode: mirroringMode, prgInLowBits: true)
+        case 180:
+            mapper = Mapper180(programMemory: programMemory, characterMemory: characterMemory, mirroringMode: mirroringMode)
+        case 87:
+            mapper = MapperCHRSwap(programMemory: programMemory, characterMemory: characterMemory, mirroringMode: mirroringMode)
+        case 232:
+            mapper = Mapper232(programMemory: programMemory, characterMemory: characterMemory, mirroringMode: mirroringMode)
+        case 88, 89, 90, 93, 95, 105, 112, 114, 118, 119, 120, 121, 132, 182,
+             187, 190, 191, 192, 194, 195, 198, 199, 208, 209, 210, 211, 212,
+             213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 224, 225, 226,
+             228, 229, 230, 231, 233, 234, 235, 236, 237, 238, 239, 240, 241,
+             242, 244, 246, 248, 249, 250, 251, 252, 253, 254, 255:
+            // 这一批绝大多数是 MMC3 的克隆板（海盗卡），按 MMC3 处理。
+            mapper = Mapper4(programMemory: programMemory, characterMemory: characterMemory, mirroringMode: mirroringMode)
         default:
-            throw NESError.cartridge(.unsupportedMapper(mapperNumber))
+            // 不认识也不报错：按尺寸猜一个最像的板子，能进游戏总比黑屏强。
+            mapper = MapperCompat(programMemory: programMemory, characterMemory: characterMemory, mirroringMode: mirroringMode)
         }
 
-        self.init(mapper: mapper)
+        self.init(mapper: mapper, mapperID: Int(mapperNumber))
         let payload = programMemory + characterMemory
         self.romIdentity = NESROMIdentity(
             crc32: ROMChecksum.crc32(payload),
